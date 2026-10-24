@@ -1,4 +1,4 @@
-// main.js — Khởi động game "Thung Lũng Tự Chế v2", nối các module lại với nhau.
+// main.js — Khởi động game "Thung Lũng Tự Chế v3", nối các module lại với nhau.
 // V2: luu tien trinh (save.js), chi dan duong (nav.js), menu bat dau/tam dung,
 // quest tracker, HUD toc do, nhiem vu phu kham pha khu.
 // Pha CODE SACH: camera/FOV -> camera.js, anh sang ngay/hoang hon -> daylight.js,
