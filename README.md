@@ -1,4 +1,4 @@
-# 🌄 Thung Lũng Tự Chế v1
+# Thung Lũng Tự Chế v2
 
 Game khám phá thế giới mở chill chill bằng Three.js: đi bộ dạo quanh một thung lũng nông trại,
 nhặt **Gỗ / Sắt vụn / Lốp / Táo**, mang về gara ở chuồng đỏ để **tự lắp chiếc xe của mình qua 4 giai đoạn**,
@@ -12,6 +12,20 @@ cache GLB đã parse) nên máy vẫn chạy mượt. Xe lắp xong ở Farm dù
 lớn ±500m + các đại lộ; ở các khu xa có cụm vật liệu thưởng (lốp ở Hoang Mạc, cốt thép ở Khu Đường Sắt,
 gỗ trôi ở Đầm Lầy, hoa sơn ở Paris, rương kho báu trong Hầm Ngục). Phân khu + vị trí từng model nằm ở
 `zones.json` (tự sinh bằng `python3 hidden_files/gen_zones.py`, bao phủ 937/937 slug, plot không chồng lấn).
+
+## V2 có gì mới
+
+- **Lưu tiến trình tự động** (`js/save.js`, localStorage `thunglung-v2-save`): túi đồ, node đã nhặt,
+  giai đoạn xe + màu sơn + vị trí xe, vị trí người chơi, hoàng hôn, khu đã khám phá. Menu bắt đầu có
+  **Chơi tiếp / Chơi mới**; có chỉ báo "Đã lưu" khi game ghi tiến trình.
+- **Chỉ dẫn đường đi** (`js/nav.js`): la bàn phía trên, cột sáng vàng tại mục tiêu kèm nhãn khoảng cách,
+  mũi tên mép màn hình khi mục tiêu ngoài khung, minimap tròn (13 khu, gara, hồ, cổng, xe, mục tiêu).
+  Mục tiêu tự chuyển: vật liệu gần nhất còn thiếu -> gara -> xe -> cổng trại -> đống lửa hồ.
+- **Giao diện chuẩn game**: bỏ toàn bộ emoji, icon SVG tự vẽ, quest tracker có thanh 4 giai đoạn,
+  nhiệm vụ phụ khám phá x/13 khu, menu tạm dừng (P), màn hình hướng dẫn, HUD tốc độ khi lái,
+  nút GA/PHANH cho mobile.
+- **Làm đẹp**: texture đất thủ tục (canvas: hạt sỏi + vệt bánh xe) cho đường đất và lối mòn,
+  vòng lau sậy thật quanh bờ hồ.
 
 ## Chạy game
 
@@ -34,7 +48,8 @@ tự giải nén bằng DRACOLoader đi kèm.
 | Nhìn quanh | Nhấn vào màn hình (PointerLock) + di chuột | Vuốt nửa phải màn hình |
 | Đi bộ | WASD / phím mũi tên | Joystick ảo bên trái |
 | Nhặt đồ / Lắp ráp / Lên–xuống xe | Phím **E** (hoặc nút "Lắp ráp" trong bảng gara) | Nút **E** tròn bên phải |
-| Lái xe | W ga · S phanh/lùi · A/D lái | Vào xe rồi dùng joystick + nút E để xuống |
+| Lái xe | W ga · S phanh/lùi · A/D lái | Nút **GA / PHANH** trên màn hình + joystick lái, nút E để xuống |
+| Tạm dừng | **P** hoặc nút II góc phải | Nút II góc phải |
 
 ## Cách chơi
 
@@ -52,13 +67,15 @@ tự giải nén bằng DRACOLoader đi kèm.
 ```
 index.html        HUD, màn hình tải, import map
 css/style.css     Giao diện HUD/bảng gara/joystick
-js/main.js        Khởi động, vòng lặp game, ngày→hoàng hôn, tương tác E, âm thanh blip
+js/main.js        Khởi động, vòng lặp game, ngày→hoàng hôn, tương tác E, âm thanh blip, save/nav/pause tích hợp
 js/world.js       Nạp + auto-normalize model, Farm Valley làm tay, streaming 12 khu theo zones.json, đường lớn, thú đi dạo, đèn
 zones.json        Phân khu + plot của toàn bộ 937 model (sinh từ hidden_files/all-free-assets.json)
 js/player.js      Đi bộ góc nhìn thứ nhất (PointerLock / cảm ứng) + va chạm vòng tròn
-js/collect.js     Điểm thu thập vật liệu + túi đồ
-js/vehicle.js     Lắp xe 4 giai đoạn + lái xe arcade + camera đuổi
-js/ui.js          HUD: túi đồ, mục tiêu, prompt, bảng lắp ráp, toast, joystick
+js/collect.js     Điểm thu thập vật liệu + túi đồ (có restore cho save)
+js/vehicle.js     Lắp xe 4 giai đoạn + lái xe arcade + camera đuổi (có restore, phím ảo mobile)
+js/ui.js          HUD: túi đồ, quest tracker, prompt, bảng lắp ráp, toast, menu, HUD tốc độ, joystick
+js/save.js        Lưu/tải tiến trình localStorage (mới ở V2)
+js/nav.js         Chỉ dẫn đường: la bàn, waypoint 3D, mũi tên mép, minimap (mới ở V2)
 models/           48 file .glb (xem MODELS.md)
 ```
 

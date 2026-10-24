@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Thung Lũng Tự Chế v1</title>
-<link rel="stylesheet" href="./css/style.css">
+<title>Thung Lũng Tự Chế v2</title>
+<link rel="stylesheet" href="./css/fonts.css?v=2c">
+<link rel="stylesheet" href="./css/style.css?v=2c">
 <script type="importmap">
 {
   "imports": {
@@ -17,38 +18,65 @@
 <body>
 <div id="game"></div>
 
-<!-- Màn hình tải -->
+<!-- Man hinh tai -->
 <div id="loading">
   <div class="load-card">
-    <h1>🌄 Thung Lũng Tự Chế</h1>
-    <p class="load-sub">Đang dựng thung lũng…</p>
+    <h1>Thung Lũng Tự Chế</h1>
+    <p class="load-sub">Đang dựng thung lũng...</p>
     <div class="load-bar"><div id="load-fill"></div></div>
     <p id="load-pct">0%</p>
     <p id="load-note" class="load-note"></p>
   </div>
 </div>
 
-<!-- HUD -->
+<!-- HUD huong C: toi gian dam chim, an/hien theo nhip (hud.js quan ly) -->
 <div id="hud" class="hidden">
   <div id="inv" class="panel">
-    <div class="inv-row"><span class="inv-ico">🪵</span> Gỗ <b id="inv-wood">0</b></div>
-    <div class="inv-row"><span class="inv-ico">🔩</span> Sắt vụn <b id="inv-scrap">0</b></div>
-    <div class="inv-row"><span class="inv-ico">🛞</span> Lốp <b id="inv-tire">0</b></div>
-    <div class="inv-row"><span class="inv-ico">🍎</span> Táo <b id="inv-apple">0</b></div>
+    <div class="inv-row"><img class="inv-ico" src="./assets/icons/wood.png" alt="" width="27" height="27" onerror="this.style.visibility='hidden'"> Gỗ <b id="inv-wood">0</b></div>
+    <div class="inv-row"><img class="inv-ico" src="./assets/icons/scrap.png" alt="" width="27" height="27" onerror="this.style.visibility='hidden'"> Sắt vụn <b id="inv-scrap">0</b></div>
+    <div class="inv-row"><img class="inv-ico" src="./assets/icons/tire.png" alt="" width="27" height="27" onerror="this.style.visibility='hidden'"> Lốp <b id="inv-tire">0</b></div>
+    <div class="inv-row"><img class="inv-ico" src="./assets/icons/apple.png" alt="" width="27" height="27" onerror="this.style.visibility='hidden'"> Táo <b id="inv-apple">0</b></div>
   </div>
 
   <div id="topbar">
-    <div id="objective">Mục tiêu: …</div>
-    <div id="version">Thung Lũng Tự Chế v1</div>
+    <div id="quest-panel" class="panel">
+      <div id="quest-head"><img id="quest-flag" src="./assets/icons/flag.png" alt="" width="22" height="22" onerror="this.style.visibility='hidden'"><span id="quest-title">Nhiệm vụ</span><span id="explore-count"></span></div>
+      <div id="objective">Mục tiêu: ...</div>
+      <div id="quest-progress"></div>
+      <div id="stage-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+    </div>
+    <canvas id="compass" width="360" height="30"></canvas>
+    <div id="quest-pill" class="hidden"><img class="pill-ico" src="./assets/icons/flag.png" alt="" width="16" height="16" onerror="this.style.visibility='hidden'"><span id="quest-pill-text"></span></div>
+    <div id="version">Thung Lũng Tự Chế v2</div>
+  </div>
+
+  <div id="minimap-wrap">
+    <canvas id="minimap" width="132" height="132"></canvas>
+  </div>
+
+  <div id="hud-btns">
+    <button id="btn-pause" class="hud-btn" title="Tạm dừng (P)">II</button>
+    <button id="btn-help" class="hud-btn" title="Hướng dẫn">?</button>
+  </div>
+  <div id="saved-indicator" class="hidden"><img class="saved-ico" src="./assets/icons/save.png" alt="" width="18" height="18" onerror="this.style.visibility='hidden'"> Đã lưu</div>
+
+  <div id="waypoint-label" class="hidden"></div>
+  <div id="edge-arrow" class="hidden"><svg viewBox="0 0 24 24"><path d="M12 2 L21 21 L12 16 L3 21 Z" fill="#ffcf4d" stroke="#3E2723" stroke-width="1.4"/></svg></div>
+
+  <div id="drive-hud" class="panel hidden">
+    <img class="drive-ico" src="./assets/icons/speed.png" alt="" width="34" height="34" onerror="this.style.visibility='hidden'">
+    <div id="speed-val">0</div>
+    <div id="speed-unit">km/h</div>
+    <div class="speed-bar"><div id="speed-fill"></div></div>
   </div>
 
   <div id="prompt" class="hidden"></div>
   <div id="toast" class="hidden"></div>
   <div id="vignette"></div>
 
-  <!-- Bảng lắp ráp ở gara -->
+  <!-- Bang lap rap o gara -->
   <div id="build-panel" class="panel hidden">
-    <h2>🔧 Gara — Lắp chiếc xe của mình</h2>
+    <h2>Gara — Lắp chiếc xe của mình</h2>
     <div id="build-stage"></div>
     <div id="build-cost"></div>
     <div id="build-missing"></div>
@@ -63,15 +91,67 @@
     <p class="build-hint">Đi dạo quanh thung lũng để nhặt vật liệu còn thiếu.</p>
   </div>
 
-  <!-- Điều khiển mobile -->
+  <!-- Dieu khien mobile -->
   <div id="touch-ui" class="hidden">
     <div id="joystick"><div id="joy-knob"></div></div>
     <button id="btn-interact">E</button>
+    <div id="drive-touch" class="hidden">
+      <button id="btn-brake" class="drive-btn">PHANH</button>
+      <button id="btn-gas" class="drive-btn">GA</button>
+    </div>
   </div>
 
-  <div id="start-tip" class="hidden">Nhấn vào màn hình để nhìn quanh · WASD để đi · E để nhặt đồ</div>
+  <div id="start-tip" class="hidden">Nhấn vào màn hình để nhìn quanh - WASD để đi - E để nhặt đồ - H: ẩn/hiện giao diện</div>
 </div>
 
-<script type="module" src="./js/main.js"></script>
+<!-- Menu bat dau -->
+<div id="start-menu" class="overlay hidden">
+  <div class="menu-card panel">
+    <img class="menu-ico" src="./assets/icons/compass.png" alt="" width="62" height="62" onerror="this.style.visibility='hidden'">
+    <h1>Thung Lũng Tự Chế</h1>
+    <p class="menu-sub">Khám phá thung lũng, nhặt vật liệu, tự lắp chiếc xe của mình và lái đón hoàng hôn.</p>
+    <button id="btn-continue" class="menu-btn primary">Chơi tiếp</button>
+    <button id="btn-newgame" class="menu-btn">Chơi mới</button>
+    <p class="menu-help">WASD: đi - Chuột: nhìn - E: nhặt / lắp / lên xe - P: tạm dừng - H: ẩn/hiện giao diện</p>
+    <p class="menu-ver">Phiên bản v2</p>
+  </div>
+</div>
+
+<!-- Menu tam dung -->
+<div id="pause-menu" class="overlay hidden">
+  <div class="menu-card panel">
+    <h2>Tạm dừng</h2>
+    <p id="pause-explore" class="menu-sub"></p>
+    <button id="btn-resume" class="menu-btn primary">Tiếp tục</button>
+    <button id="btn-help2" class="menu-btn">Hướng dẫn</button>
+    <button id="btn-sound" class="menu-btn">Âm thanh: Bật</button>
+    <div class="setting-row">
+      <label for="fov-slider">Góc nhìn (FOV)</label>
+      <input type="range" id="fov-slider" min="70" max="95" step="1" value="82">
+      <span id="fov-val">82</span>
+    </div>
+    <button id="btn-newgame2" class="menu-btn danger">Chơi mới (xoá tiến trình)</button>
+  </div>
+</div>
+
+<!-- Huong dan -->
+<div id="help-overlay" class="overlay hidden">
+  <div class="menu-card panel">
+    <h2>Hướng dẫn</h2>
+    <table class="help-table">
+      <tr><td>Nhìn quanh</td><td>Nhấn vào màn hình (khoá chuột) + di chuột / Vuốt nửa phải (mobile)</td></tr>
+      <tr><td>Đi bộ</td><td>WASD / phím mũi tên / Joystick trái (mobile)</td></tr>
+      <tr><td>Nhặt đồ, lắp ráp, lên/xuống xe</td><td>E / Nút E (mobile)</td></tr>
+      <tr><td>Lái xe</td><td>W: ga - S: phanh/lùi - A/D: lái / Nút GA, PHANH (mobile)</td></tr>
+      <tr><td>Tạm dừng</td><td>P hoặc nút tạm dừng góc phải</td></tr>
+      <tr><td>Ẩn / hiện giao diện</td><td>H hoặc Tab - giao diện cũng tự ẩn sau vài giây đứng yên và tự hiện khi chơi</td></tr>
+      <tr><td>Góc nhìn (FOV)</td><td>Trượt thanh FOV 70-95 trong menu Tạm dừng - góc càng rộng nhìn càng thoáng</td></tr>
+    </table>
+    <p class="menu-sub">Đi theo cột sáng vàng và la bàn mảnh ở phía trên để tới mục tiêu. Tiến trình tự lưu.</p>
+    <button id="btn-help-close" class="menu-btn primary">Đóng</button>
+  </div>
+</div>
+
+<script type="module" src="./js/main.js?v=2c"></script>
 </body>
 </html>

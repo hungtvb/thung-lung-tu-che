@@ -58,7 +58,7 @@ export async function loadMaster(loader, slug) {
     cache.set(slug, entry);
     return entry;
   } catch (e) {
-    console.warn(`[model] ⚠ Không nạp được "${slug}.glb" — bỏ qua model này.`, e?.message || e);
+    console.warn(`[model] Không nạp được "${slug}.glb" — bỏ qua model này.`, e?.message || e);
     cache.set(slug, null);
     return null;
   }
@@ -235,10 +235,51 @@ const ANIMAL_DEFS = [
 // ================= MEGA-WORLD =================
 // Đường lớn: vòng chữ nhật ±500 + các đại lộ nối khu (mặt phẳng màu đất/asphalt,
 // xe chạy trên đó; tile đường model nằm trong từng khu theo zones.json).
+// V2 beauty: texture dat thu tuc bang canvas (hat soi + vet banh xe mo).
+// Khong anh ngoai, 256px, repeat theo mat phang.
+function makeDirtTexture(withTracks = false) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#96754e'; g.fillRect(0, 0, 256, 256);
+  let seed = withTracks ? 987654 : 24680;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  // Cham dat sang/toi
+  for (let i = 0; i < 900; i++) {
+    const r = 1 + rnd() * 3.2;
+    g.fillStyle = rnd() > 0.5 ? 'rgba(70,48,24,0.20)' : 'rgba(214,182,130,0.20)';
+    g.beginPath(); g.arc(rnd() * 256, rnd() * 256, r, 0, Math.PI * 2); g.fill();
+  }
+  // Hạt sỏi
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = rnd() > 0.5 ? 'rgba(60,40,20,0.5)' : 'rgba(230,210,170,0.55)';
+    g.fillRect(rnd() * 256, rnd() * 256, 1.6, 1.6);
+  }
+  if (withTracks) {
+    // Hai vệt bánh xe mờ chạy dọc theo chiều dài texture (trục U)
+    for (const v of [0.30, 0.70]) {
+      const grad = g.createLinearGradient(0, 256 * (v - 0.09), 0, 256 * (v + 0.09));
+      grad.addColorStop(0, 'rgba(62,42,20,0)');
+      grad.addColorStop(0.5, 'rgba(62,42,20,0.42)');
+      grad.addColorStop(1, 'rgba(62,42,20,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 256 * (v - 0.09), 256, 256 * 0.18);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function buildMegaRoads(scene) {
   // Beauty pass: dải đất nâu sẫm hơn + hẹp lại (11→9.5m) để đại lộ đọc như
   // đường đất chạy qua thung lũng, không còn là "tấm be trơn" cắt đôi thế giới.
-  const mat = new THREE.MeshStandardMaterial({ color: 0x8a6f4d, roughness: 1 });
+  // V2: them texture dat thu tuc — het dai phang deu mau.
+  const megaTex = makeDirtTexture(false);
+  megaTex.repeat.set(24, 2);
+  const mat = new THREE.MeshStandardMaterial({ color: 0xa8845c, roughness: 1, map: megaTex });
   const strip = (cx, cz, w, l, rotY = 0) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat);
     m.rotation.x = -Math.PI / 2; m.rotation.z = rotY;
@@ -262,7 +303,9 @@ function buildMegaRoads(scene) {
 // nâu liên tục chạy DƯỚI tile (y=0.0, mặt tile ≈ +0.03) thò ra 0.8m mỗi bên
 // làm vai đường → vòng đường đọc thành đường thật ở mọi góc nhìn.
 function buildGroundDressing(farm) {
-  const dirtMat = new THREE.MeshStandardMaterial({ color: 0x96754e, roughness: 1 });
+  // V2: underlay + loi mon dung texture dat thu tuc (soi + vet banh xe)
+  const dirtTex = makeDirtTexture(false); dirtTex.repeat.set(10, 2);
+  const dirtMat = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 1, map: dirtTex });
   const flat = (w, l, x, z, y, mat) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat);
     m.rotation.x = -Math.PI / 2;
@@ -280,7 +323,8 @@ function buildGroundDressing(farm) {
 
   // Lối mòn đất từ điểm spawn (0,10) tới sân gara/chuồng đỏ (-54,8.5):
   // sợi dây dẫn mắt + dẫn đường đầu tiên của người chơi.
-  const pathMat = new THREE.MeshStandardMaterial({ color: 0x9c8058, roughness: 1 });
+  const pathTex = makeDirtTexture(true); pathTex.repeat.set(10, 1);
+  const pathMat = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 1, map: pathTex });
   flat(57, 3.2, -26, 8.7, 0.006, pathMat);
 
   // Bờ hồ: đĩa cát quanh hồ (58,54) + mặt nước bổ sung. Model hồ là bồn vuông
@@ -320,7 +364,7 @@ export async function buildWorld(scene, loader) {
     state.zones = zones;
     console.log(`[world] zones.json: ${zones.total} model / ${Object.keys(zones.districts).length} khu`);
   } catch (e) {
-    console.warn('[world] ⚠ Không đọc được zones.json — chỉ có Farm Valley.', e);
+    console.warn('[world] Không đọc được zones.json — chỉ có Farm Valley.', e);
   }
   if (zones) {
     for (const [id, d] of Object.entries(zones.districts)) {
@@ -356,6 +400,7 @@ export async function buildWorld(scene, loader) {
     ...PLACEMENTS.map((p) => p.slug), ...roadPlacements().map((p) => p.slug),
     ...fencePlacements().map((p) => p.slug), ...ANIMAL_DEFS.map((a) => a.slug),
     'grass-tuft', 'bench-01', 'harvest-lantern', 'barrel', 'crate-01', 'flatbed-wagon',
+    'cattail-reed-clump', 'reed-marsh-tile',
   ]);
   const masters = {};
   await Promise.all([...slugsNeeded].map(async (slug) => { masters[slug] = await loadMaster(loader, slug); }));
@@ -371,6 +416,37 @@ export async function buildWorld(scene, loader) {
   PLACEMENTS.forEach((c) => addTo(farm, c, state.colliders));
   roadPlacements().forEach((c) => addTo(farm, c, null));
   fencePlacements().forEach((c) => addTo(farm, c, null));
+
+  // ---- V2 beauty: vong lau say quanh bo ho (58,54) ----
+  // Vi tri da check bang tinh toan: vong r=8.4-9.4 quanh tam ho, TRÁNH
+  // sector cau phia tay (goc ~180 do, cau o 51.5,54) va sector ben tau
+  // phia nam (goc ~90 do, dock o 58,63.8 cach tam 9.8m). Khoang cach
+  // cum gan nhat toi cau >6m, toi dock >4.5m, toi dong lua (44,62) >12m.
+  // Khong collider — lau say mem, nguoi choi di xuyen duoc nhu co cao.
+  {
+    const reedAngles = [0, 28, 48, 122, 148, 212, 238, 262, 288, 315, 340];
+    reedAngles.forEach((deg, i) => {
+      const a = deg * Math.PI / 180;
+      const r = 8.4 + ((i * 37) % 10) / 10; // 8.4..9.3 bien thien tu nhien
+      addTo(farm, {
+        slug: 'cattail-reed-clump',
+        x: +(58 + Math.cos(a) * r).toFixed(1),
+        z: +(54 + Math.sin(a) * r).toFixed(1),
+        rotY: deg * 0.7, size: 1.25 + ((i * 13) % 5) * 0.12, mode: 'height',
+      }, null);
+    });
+    // 3 dam co lau dang tile o mep nuoc (dong / bac / tay-bac)
+    for (const deg of [18, 244, 322]) {
+      const a = deg * Math.PI / 180;
+      addTo(farm, {
+        slug: 'reed-marsh-tile',
+        x: +(58 + Math.cos(a) * 9.6).toFixed(1),
+        z: +(54 + Math.sin(a) * 9.6).toFixed(1),
+        rotY: deg, size: 3.2, mode: 'footprint', y: 0.02,
+      }, null);
+    }
+    console.log('[beauty-v2] reeds quanh ho: 11 cum cattail + 3 tile marsh');
+  }
 
   // ---- Beauty pass: cỏ + sỏi theo CỤM bằng InstancedMesh ----
   // Bản cũ rải 150 clone túm cỏ đều khắp ô đất (đều như rắc muối, 150 draw

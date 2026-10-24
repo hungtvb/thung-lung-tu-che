@@ -34,9 +34,14 @@ export class Vehicle {
     this._anims = [];            // hiệu ứng scale-in khi lắp
     this.lights = [];
     this.keys = {};
+    this.vkeys = {};   // phím ảo mobile (nút GA/PHANH trên màn hình)
     document.addEventListener('keydown', (e) => { this.keys[e.code] = true; });
     document.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
   }
+
+  // Nút chạm mobile: ui.js gọi để giả lập phím lái
+  setVirtualKey(code, on) { this.vkeys[code] = !!on; }
+  _key(code) { return !!(this.keys[code] || this.vkeys[code]); }
 
   canAfford(inv) {
     if (this.stage >= 4) return { ok: false, missing: [] };
@@ -68,13 +73,22 @@ export class Vehicle {
     const chk = this.canAfford(inv);
     if (!chk.ok) return false;
     for (const [k, v] of Object.entries(chk.cost)) inv[k] -= v;
-    const s = this.stage;
+    this._applyStageVisual(this.stage, true);
+    this.stage++;
+    if (onBlip) onBlip(this.stage);
+    return true;
+  }
+
+  // Dựng hình của 1 giai đoạn (0..3). animate=true thì có hiệu ứng phồng lên;
+  // restore dùng animate=false để hiện ngay. KHÔNG trừ vật liệu ở đây.
+  _applyStageVisual(s, animate = true) {
+    const anim = (o) => { if (o && animate) this._animateIn(o); };
 
     if (s === 0) {
       // Model wagon trục dài nằm trên Z (raw 1.27×0.98×3.63) trong khi xe thiết kế
       // mũi hướng +X (đèn x=+2.25, lốp ±1.55/±1.05) → xoay 90° cho trục dài về +X.
       const wagon = this._addLocal('flatbed-wagon', { size: 4.6, mode: 'footprint', rotY: Math.PI / 2 });
-      if (wagon) { this.wagon = wagon; this._animateIn(wagon); }
+      if (wagon) { this.wagon = wagon; anim(wagon); }
     } else if (s === 1) {
       // 4 lốp chunky: torus + trụ, bolt vào 4 góc sàn xe
       const tireGeo = new THREE.TorusGeometry(0.42, 0.17, 10, 20);
@@ -92,14 +106,14 @@ export class Vehicle {
         t.position.set(x, 0.56, z);
         this.group.add(t);
         this.tires.push(t);
-        this._animateIn(t);
+        anim(t);
       }
     } else if (s === 2) {
       const seat = this._addLocal('bench-01', { size: 1.7, mode: 'footprint', x: -0.9, y: 0.95, z: 0, rotY: Math.PI / 2 });
-      if (seat) this._animateIn(seat);
+      if (seat) anim(seat);
       for (const zz of [-0.85, 0.85]) {
         const lamp = this._addLocal('harvest-lantern', { size: 0.55, mode: 'height', x: 2.25, y: 0.75, z: zz });
-        if (lamp) this._animateIn(lamp);
+        if (lamp) anim(lamp);
         const l = new THREE.PointLight(0xffb45c, 0, 10, 1.8);
         l.position.set(2.35, 1.05, zz);
         this.group.add(l);
@@ -107,9 +121,9 @@ export class Vehicle {
       }
     } else if (s === 3) {
       const tank = this._addLocal('barrel', { size: 1.0, mode: 'height', x: 0.9, y: 0.95, z: -0.75 });
-      if (tank) this._animateIn(tank);
+      if (tank) anim(tank);
       const cargo = this._addLocal('crate-01', { size: 0.95, mode: 'footprint', x: 1.15, y: 0.95, z: 0.55 });
-      if (cargo) this._animateIn(cargo);
+      if (cargo) anim(cargo);
       // Mui xe: 4 cột mảnh + tấm vải sơn màu người chơi chọn (primitive — phụ kiện bolt-on)
       const canopy = new THREE.Group();
       const postGeo = new THREE.CylinderGeometry(0.045, 0.045, 1.05, 8);
@@ -126,17 +140,44 @@ export class Vehicle {
       roof.castShadow = true;
       canopy.add(roof);
       this.group.add(canopy);
-      this._animateIn(canopy);
+      anim(canopy);
     }
-
-    this.stage++;
-    if (onBlip) onBlip(this.stage);
-    return true;
   }
 
   setPaint(paint) {
     this.paint = paint;
     if (this.canopyMat) this.canopyMat.color.setHex(paint.color);
+  }
+
+  // V2 save: xuat trang thai xe
+  exportState() {
+    return {
+      stage: this.stage,
+      paint: { color: this.paint.color, name: this.paint.name },
+      pos: { x: +this.group.position.x.toFixed(2), z: +this.group.position.z.toFixed(2) },
+      heading: +this.heading.toFixed(4),
+    };
+  }
+
+  // V2 save: khoi phuc xe — dung lai cac giai doan da lap ma KHONG tru vat lieu
+  restore(data) {
+    if (!data) return;
+    const target = Math.max(0, Math.min(4, data.stage || 0));
+    if (data.paint) {
+      const p = PAINTS.find((x) => x.color === data.paint.color) || { color: data.paint.color, name: data.paint.name || 'Mau tuy chon' };
+      this.paint = p;
+    }
+    while (this.stage < target) {
+      this._applyStageVisual(this.stage, false);
+      this.stage++;
+    }
+    if (data.pos) {
+      this.group.position.set(data.pos.x || 0, 0, data.pos.z || 0);
+    }
+    if (typeof data.heading === 'number') {
+      this.heading = data.heading;
+      this.group.rotation.y = this.heading;
+    }
   }
 
   get pos() { return this.group.position; }
@@ -160,12 +201,12 @@ export class Vehicle {
 
     if (!this.driving) return;
     const accel = 7, brake = 11, maxF = 12, maxR = -4;
-    if (this.keys['KeyW'] || this.keys['ArrowUp']) this.speed += accel * dt;
-    else if (this.keys['KeyS'] || this.keys['ArrowDown']) this.speed -= (this.speed > 0.5 ? brake : accel) * dt;
+    if (this._key('KeyW') || this._key('ArrowUp')) this.speed += accel * dt;
+    else if (this._key('KeyS') || this._key('ArrowDown')) this.speed -= (this.speed > 0.5 ? brake : accel) * dt;
     else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 2.2 * dt); // trôi dần
     this.speed = THREE.MathUtils.clamp(this.speed, maxR, maxF);
 
-    const steerIn = (this.keys['KeyA'] || this.keys['ArrowLeft'] ? 1 : 0) + (this.keys['KeyD'] || this.keys['ArrowRight'] ? -1 : 0);
+    const steerIn = (this._key('KeyA') || this._key('ArrowLeft') ? 1 : 0) + (this._key('KeyD') || this._key('ArrowRight') ? -1 : 0);
     if (Math.abs(this.speed) > 0.1 && steerIn !== 0) {
       this.heading += steerIn * dt * 1.15 * Math.sign(this.speed) * Math.min(1, Math.abs(this.speed) / 5);
     }

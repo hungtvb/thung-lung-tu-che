@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { place } from './world.js';
 
 export const RES_LABEL = { wood: 'Gỗ', scrap: 'Sắt vụn', tire: 'Lốp', apple: 'Táo' };
-export const RES_ICON = { wood: '🪵', scrap: '🔩', tire: '🛞', apple: '🍎' };
 const RES_COLOR = { wood: 0xd9a05b, scrap: 0xcfd8dc, tire: 0x9e9e9e, apple: 0xff6b57 };
 
 // Nguồn vật liệu trên bản đồ (đã kiểm: cách đường ≥2m, không chồng prop khác)
@@ -45,6 +44,7 @@ export class CollectSystem {
     this.inventory = { wood: 0, scrap: 0, tire: 0, apple: 0 };
     this.nodes = [];
     this.onChange = null;
+    let _idx = 0;
     for (const def of NODE_DEFS) {
       const group = place(masters[def.slug], def);
       const ring = new THREE.Mesh(
@@ -56,8 +56,36 @@ export class CollectSystem {
       scene.add(ring);
       if (group) scene.add(group);
       if (def.collider && colliders) colliders.push({ x: def.x, z: def.z, r: def.collider });
-      this.nodes.push({ ...def, group, ring, taken: false, phase: Math.random() * Math.PI * 2 });
+      this.nodes.push({ ...def, index: _idx++, group, ring, taken: false, phase: Math.random() * Math.PI * 2 });
     }
+  }
+
+  // V2 save: danh sách index các node đã nhặt
+  getTakenIndexes() {
+    return this.nodes.filter((n) => n.taken).map((n) => n.index);
+  }
+
+  // V2 save: khôi phục túi đồ + các node đã nhặt (ẩn model + vòng sáng)
+  restore(takenIndexes, inventory) {
+    if (inventory) this.inventory = { wood: 0, scrap: 0, tire: 0, apple: 0, ...inventory };
+    const set = new Set(takenIndexes || []);
+    for (const n of this.nodes) {
+      if (!set.has(n.index)) continue;
+      n.taken = true;
+      if (n.group) n.group.visible = false;
+      if (n.ring) n.ring.visible = false;
+    }
+  }
+
+  // Node chưa nhặt gần nhất thuộc các loại cho trước (cho NavGuide)
+  nearestOfTypes(pos, types) {
+    let best = null, bestD = Infinity;
+    for (const n of this.nodes) {
+      if (n.taken || !types.includes(n.type)) continue;
+      const d = Math.hypot(n.x - pos.x, n.z - pos.z);
+      if (d < bestD) { bestD = d; best = n; }
+    }
+    return best;
   }
 
   nearest(pos, maxDist = 2.2) {
