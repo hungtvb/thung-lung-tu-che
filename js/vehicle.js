@@ -31,6 +31,10 @@ export class Vehicle {
     this.speed = 0;
     this.heading = 0;
     this.paint = PAINTS[0];
+    // V3 Wave 2: cờ xe — phụ kiện bolt-on (primitive), mở khóa khi đủ
+    // FLAG_UNLOCK_COUNT vật phẩm khu. Chỉ hiện khi xe đã có khung (stage>=1).
+    this.flagUnlocked = false;
+    this.flagGroup = null;
     this._anims = [];            // hiệu ứng scale-in khi lắp
     this.lights = [];
     this.keys = {};
@@ -75,6 +79,7 @@ export class Vehicle {
     for (const [k, v] of Object.entries(chk.cost)) inv[k] -= v;
     this._applyStageVisual(this.stage, true);
     this.stage++;
+    this._refreshFlag();
     if (onBlip) onBlip(this.stage);
     return true;
   }
@@ -149,10 +154,45 @@ export class Vehicle {
     if (this.canopyMat) this.canopyMat.color.setHex(paint.color);
   }
 
-  // V2 save: xuat trang thai xe
+  // V3 Wave 2: cờ xe gắn đuôi (mũi xe local +X nên đuôi là -X).
+  setFlagVisible(on) {
+    this.flagUnlocked = !!on;
+    this._refreshFlag();
+  }
+
+  _refreshFlag() {
+    if (!this.flagGroup) {
+      const g = new THREE.Group();
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.8 });
+      // Cột cao để cờ vượt lên trên mui sơn (mui ở y ~2.05) VÀ trên đầu
+      // nhân vật ngồi (đỉnh đầu ~2,65): camera lái thấp, cờ thấp hơn sẽ bị
+      // nhân vật + thùng xe che gần hết (đã đo bằng ảnh crop).
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 8), poleMat);
+      pole.position.y = 1.3;
+      pole.castShadow = true;
+      const flagMat = new THREE.MeshStandardMaterial({ color: 0xffcf4d, roughness: 0.7, side: THREE.DoubleSide });
+      // Cờ ngang theo Z (không phải dọc theo X): nhìn dọc trục xe thấy
+      // nguyên mặt cờ; để dọc X thì chỉ thấy mép cờ 0,03.
+      const flag = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.6, 1.0), flagMat);
+      flag.position.set(0, 2.2, 0);
+      flag.castShadow = true;
+      g.add(pole, flag);
+      // Góc đuôi-phải (local z +1,2): xe đỗ ở buildPad (-58,8) hướng đông
+      // thì đuôi chính giữa (z=8) nằm TRONG bbox chuồng đỏ (x -69,7..-58,3,
+      // z -4,5..8,5) nên cờ bị tường đầu hồi che khuất; lệch sang z=9,2 thì
+      // nằm ngoài mặt nam chuồng, nhìn thấy được (đã đo bbox thật).
+      g.position.set(-2.0, 1.0, 1.2);
+      this.group.add(g);
+      this.flagGroup = g;
+    }
+    this.flagGroup.visible = this.flagUnlocked && this.stage >= 1;
+  }
+
+  // V2 save: xuat trang thai xe (+ cờ xe V3 Wave 2)
   exportState() {
     return {
       stage: this.stage,
+      flagUnlocked: this.flagUnlocked,
       paint: { color: this.paint.color, name: this.paint.name },
       pos: { x: +this.group.position.x.toFixed(2), z: +this.group.position.z.toFixed(2) },
       heading: +this.heading.toFixed(4),
@@ -171,6 +211,8 @@ export class Vehicle {
       this._applyStageVisual(this.stage, false);
       this.stage++;
     }
+    if (data.flagUnlocked) this.setFlagVisible(true);
+    else this._refreshFlag();
     if (data.pos) {
       this.group.position.set(data.pos.x || 0, 0, data.pos.z || 0);
     }

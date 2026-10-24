@@ -1,5 +1,7 @@
-// player.js — Người chơi đi bộ góc nhìn thứ nhất.
-// Desktop: PointerLock + WASD. Mobile: joystick ảo trái + vuốt nhìn + nút E.
+// player.js — Người chơi đi bộ.
+// V3 Wave 1: mặc định góc nhìn THỨ BA sau lưng nhân vật; phím C đổi sang
+// góc nhìn thứ nhất (hành vi cũ: eye 1,65, pointer-lock). Desktop: PointerLock
+// + WASD. Mobile: joystick ảo trái + vuốt nhìn + nút E.
 import * as THREE from 'three';
 import { WORLD } from './world.js';
 
@@ -13,10 +15,16 @@ export class Player {
     this.pitch = -0.03;
     this.eye = 1.65;
     this.speed = 5.2;
+    // V3 Wave 3: chạy nhanh — giữ Shift (desktop) hoặc nút CHẠY (mobile).
+    // runHeld do ui.js đặt; sprinting/effSpeed đọc được từ test hook.
+    this.runHeld = false;
+    this.sprinting = false;
+    this.effSpeed = this.speed;
     this.keys = {};
     this.locked = false;
     this.enabled = true;
     this.bobT = 0;
+    this.viewMode = 'third'; // 'third' | 'first' — V3 Wave 1 mặc định thứ ba
     this.joy = { x: 0, y: 0, active: false };
     this.isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     this._bind();
@@ -66,19 +74,58 @@ export class Player {
   // Joystick ảo: ui.js gọi hàm này với vector -1..1
   setJoystick(x, y) { this.joy.x = x; this.joy.y = y; }
 
+  // C: đổi góc nhìn thứ ba <-> thứ nhất. Trả về mode mới.
+  toggleView() {
+    this.viewMode = this.viewMode === 'third' ? 'first' : 'third';
+    this._applyCam(0);
+    return this.viewMode;
+  }
+
   _applyCam(dt) {
-    const bobY = this._moving ? Math.sin(this.bobT * 9) * 0.045 : 0;
-    this.camera.position.set(this.pos.x, this.eye + bobY, this.pos.z);
-    const dir = new THREE.Vector3(
+    if (this.viewMode === 'first') {
+      const bobY = this._moving ? Math.sin(this.bobT * 9) * 0.045 : 0;
+      this.camera.position.set(this.pos.x, this.eye + bobY, this.pos.z);
+      const dir = new THREE.Vector3(
+        -Math.sin(this.yaw) * Math.cos(this.pitch),
+        Math.sin(this.pitch),
+        -Math.cos(this.yaw) * Math.cos(this.pitch)
+      );
+      this.camera.lookAt(this.camera.position.clone().add(dir));
+      return;
+    }
+    // Thứ ba: camera sau lưng nhân vật, cách ~4,5m, cao ~2,2m, nhìn về
+    // phía trước nhân vật (có tính pitch). Thu khoảng cách khi tia camera
+    // bị công trình/cây chắn (va chạm 2D theo vòng tròn collider).
+    const fwd = new THREE.Vector3(
       -Math.sin(this.yaw) * Math.cos(this.pitch),
       Math.sin(this.pitch),
       -Math.cos(this.yaw) * Math.cos(this.pitch)
     );
-    this.camera.lookAt(this.camera.position.clone().add(dir));
+    const back = new THREE.Vector3(-fwd.x, 0, -fwd.z);
+    if (back.lengthSq() < 1e-6) back.set(0, 0, 1);
+    back.normalize();
+    let dist = 4.5;
+    const px = this.pos.x, pz = this.pos.z;
+    const cx = px + back.x * dist, cz = pz + back.z * dist;
+    for (const c of this.colliders) {
+      const dx = cx - px, dz = cz - pz;
+      const len2 = dx * dx + dz * dz;
+      if (len2 < 1e-6) continue;
+      let t = ((c.x - px) * dx + (c.z - pz) * dz) / len2;
+      t = THREE.MathUtils.clamp(t, 0, 1);
+      const qx = px + dx * t, qz = pz + dz * t;
+      const d = Math.hypot(c.x - qx, c.z - qz);
+      if (d < c.r + 0.4) {
+        const entry = Math.max(0, t * Math.sqrt(len2) - Math.sqrt(Math.max(0, (c.r + 0.4) * (c.r + 0.4) - d * d)));
+        dist = Math.min(dist, Math.max(1.2, entry - 0.2));
+      }
+    }
+    this.camera.position.set(px + back.x * dist, 2.2, pz + back.z * dist);
+    this.camera.lookAt(px + fwd.x * 3, 1.45 + fwd.y * 3, pz + fwd.z * 3);
   }
 
   update(dt) {
-    if (!this.enabled) return;
+    if (!this.enabled) { this.sprinting = false; this.effSpeed = this.speed; return; }
     let f = 0, r = 0;
     if (this.keys['KeyW'] || this.keys['ArrowUp']) f += 1;
     if (this.keys['KeyS'] || this.keys['ArrowDown']) f -= 1;
@@ -89,11 +136,15 @@ export class Player {
     }
     const len = Math.hypot(f, r);
     this._moving = len > 0.1;
+    // Chạy nhanh chỉ khi đang di chuyển (giữ Shift mà đứng yên thì không
+    // tính) và không tốn stamina — đúng chất chill của game.
+    this.sprinting = this._moving && (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.runHeld);
+    this.effSpeed = this.speed * (this.sprinting ? 1.6 : 1);
     if (this._moving) {
       f /= Math.max(1, len); r /= Math.max(1, len);
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
-      const vx = (-sin * f + cos * r) * this.speed;
-      const vz = (-cos * f - sin * r) * this.speed;
+      const vx = (-sin * f + cos * r) * this.effSpeed;
+      const vz = (-cos * f - sin * r) * this.effSpeed;
       this.pos.x += vx * dt;
       this.pos.z += vz * dt;
       this.bobT += dt;

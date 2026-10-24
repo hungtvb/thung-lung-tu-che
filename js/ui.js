@@ -3,6 +3,7 @@
 // ui.js chi phat su kien qua callback (onQuestChange / onBuildPanel).
 import { RES_LABEL } from './collect.js';
 import { STAGES, PAINTS } from './vehicle.js';
+import { TREASURES } from './treasures.js';
 
 const $ = (id) => document.getElementById(id);
 // Icon tai nguyen = art PNG nen trong suot trong assets/icons/ (agent art giao).
@@ -17,16 +18,24 @@ export class UI {
     this._toastTimer = null;
     this._savedTimer = null;
     this.selPaint = PAINTS[0];
-    document.querySelectorAll('.swatch').forEach((el) => {
-      el.addEventListener('click', () => {
+    this.journalOpen = false;
+    // Bảng màu sơn: ủy quyền click trên #swatches (nút được vẽ lại mỗi khi
+    // mở khóa màu mới — V3 Wave 2). Màu khóa: xám, bấm không ăn, title ghi
+    // rõ phải tìm vật phẩm nào ở khu nào.
+    const swWrap = $('swatches');
+    if (swWrap) {
+      swWrap.addEventListener('click', (e) => {
+        const el = e.target.closest('.swatch');
+        if (!el || el.disabled) return;
         document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('sel'));
         el.classList.add('sel');
-        this.selPaint = PAINTS.find((p) => p.color === Number(el.dataset.color)) || PAINTS[0];
+        const all = [...PAINTS, ...TREASURES.map((t) => t.paint)];
+        this.selPaint = all.find((p) => p.color === Number(el.dataset.color)) || PAINTS[0];
         $('swatch-name').textContent = el.dataset.name;
         if (this.onPaint) this.onPaint(this.selPaint);
       });
-    });
-    document.querySelector('.swatch')?.classList.add('sel');
+    }
+    this.renderPaints([], PAINTS[0].color);
     $('build-btn').addEventListener('click', () => { if (this.onBuild) this.onBuild(); });
     $('btn-interact').addEventListener('touchstart', (e) => { e.preventDefault(); if (this.onInteract) this.onInteract(); }, { passive: false });
     // Menu / pause / help
@@ -38,6 +47,9 @@ export class UI {
     bind('btn-resume', () => this.onResume && this.onResume());
     bind('btn-help', () => this.showHelp(true));
     bind('btn-help2', () => this.showHelp(true));
+    // V3 Wave 2: nút Sổ khám phá trong menu tạm dừng + nút đóng của sổ.
+    bind('btn-journal', () => this.onJournal && this.onJournal());
+    bind('btn-journal-close', () => this.showJournal(false));
     bind('btn-help-close', () => this.showHelp(false));
     bind('btn-sound', () => this.onToggleSound && this.onToggleSound());
     // Thanh truot FOV trong pause menu: 'input' ap dung ngay (khong luu),
@@ -59,6 +71,18 @@ export class UI {
     };
     vbind('btn-gas', 'KeyW');
     vbind('btn-brake', 'KeyS');
+    // V3 Wave 3: nút CHẠY mobile — giữ để chạy nhanh (tương đương giữ
+    // Shift trên desktop), thả ra về tốc độ thường. _joyPlayer chỉ có sau
+    // enableTouch nên handler phải guard null.
+    const runBtn = $('btn-run');
+    if (runBtn) {
+      const on = (e) => { e.preventDefault(); if (this._joyPlayer) this._joyPlayer.runHeld = true; runBtn.classList.add('active'); };
+      const off = (e) => { e.preventDefault(); if (this._joyPlayer) this._joyPlayer.runHeld = false; runBtn.classList.remove('active'); };
+      runBtn.addEventListener('touchstart', on, { passive: false });
+      runBtn.addEventListener('touchend', off, { passive: false });
+      runBtn.addEventListener('touchcancel', off, { passive: false });
+      runBtn.addEventListener('mousedown', on); runBtn.addEventListener('mouseup', off); runBtn.addEventListener('mouseleave', off);
+    }
     this._bindJoystick();
   }
 
@@ -88,11 +112,71 @@ export class UI {
     if (el.textContent !== text) el.textContent = text;
   }
 
+  // V3 Wave 2: vẽ lại bảng màu sơn — màu gốc luôn mở, màu vật phẩm khu
+  // chỉ mở khi key khu đã tìm (unlockedKeys: mảng key). Màu đang chọn giữ
+  // theo selectedColor (để đồng bộ sau khi load save).
+  renderPaints(unlockedKeys, selectedColor) {
+    const wrap = $('swatches');
+    if (!wrap) return;
+    const unlocked = new Set(unlockedKeys || []);
+    wrap.querySelectorAll('.swatch').forEach((el) => el.remove());
+    const label = wrap.querySelector('span');
+    const mk = (paint, locked, hint) => {
+      const b = document.createElement('button');
+      b.className = 'swatch' + (locked ? ' locked' : '');
+      b.dataset.color = String(paint.color);
+      b.dataset.name = paint.name;
+      b.style.background = locked ? '#888' : `#${paint.color.toString(16).padStart(6, '0')}`;
+      b.title = locked ? hint : paint.name;
+      b.disabled = !!locked;
+      if (paint.color === selectedColor) b.classList.add('sel');
+      return b;
+    };
+    const nameAnchor = $('swatch-name');
+    for (const p of PAINTS) wrap.insertBefore(mk(p, false, ''), nameAnchor);
+    for (const t of TREASURES) {
+      wrap.insertBefore(mk(t.paint, !unlocked.has(t.key), `Tìm ${t.name} ở ${t.district} để mở màu này`), nameAnchor);
+    }
+    const nameEl = $('swatch-name');
+    if (nameEl) {
+      const all = [...PAINTS, ...TREASURES.map((t) => t.paint)];
+      const sel = all.find((p) => p.color === selectedColor);
+      if (sel) nameEl.textContent = sel.name;
+    }
+    void label; // nhãn "Chọn màu sơn:" giữ nguyên trong HTML
+  }
+
+  // Sổ khám phá (V3 Wave 2): overlay riêng ngoài #hud nên HUD tự ẩn không
+  // chạm tới. rows: [{district, treasure, paintColor, visited, found}].
+  showJournal(on) {
+    this.journalOpen = !!on;
+    $('journal-overlay').classList.toggle('hidden', !on);
+    return this.journalOpen;
+  }
+  renderJournal(rows, summary) {
+    const sum = $('journal-summary');
+    if (sum) sum.textContent = summary || '';
+    const list = $('journal-list');
+    if (!list) return;
+    list.innerHTML = rows.map((r) => {
+      const dot = r.paintColor ? `<span class="j-dot" style="background:#${r.paintColor.toString(16).padStart(6, '0')}"></span>` : '<span class="j-dot j-dot-none"></span>';
+      const state = r.found === null ? (r.visited ? 'Đã tới' : 'Chưa tới') : (r.found ? 'Đã tìm' : 'Chưa tìm');
+      const cls = r.found === true || (r.found === null && r.visited) ? 'done' : 'todo';
+      return `<div class="journal-row">${dot}<div class="j-main"><b>${r.district}</b><span class="j-sub">${r.treasure}</span></div><span class="j-state ${cls}">${state}</span></div>`;
+    }).join('');
+  }
+
   // Quest tracker: tieu de + tien do + 4 nac giai doan + kham pha khu.
   // Phat onQuestChange(sig, pillText) de hud.js mo rong/thu gon the quest.
-  setQuest({ title, progress, stage, discovered, totalDistricts }) {
+  // V3 Wave 2: side = dòng quest phụ vật phẩm khu (hiện dưới tiến độ).
+  setQuest({ title, progress, stage, discovered, totalDistricts, side }) {
     if (title) $('quest-title').textContent = title;
     if (progress !== undefined) $('quest-progress').textContent = progress || '';
+    const sideEl = $('quest-side');
+    if (sideEl) {
+      sideEl.textContent = side || '';
+      sideEl.classList.toggle('hidden', !side);
+    }
     const dots = document.querySelectorAll('#stage-dots .dot');
     dots.forEach((d, i) => {
       d.classList.toggle('done', i < (stage || 0));
@@ -106,7 +190,7 @@ export class UI {
     if (this.onQuestChange) {
       const curTitle = $('quest-title').textContent;
       const curProg = $('quest-progress').textContent;
-      const sig = `${curTitle}|${curProg}|${stage || 0}`;
+      const sig = `${curTitle}|${curProg}|${stage || 0}|${side || ''}`;
       const pill = curProg ? `${curTitle} · ${curProg}` : curTitle;
       this.onQuestChange(sig, pill);
     }

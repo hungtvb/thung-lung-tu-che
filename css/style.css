@@ -165,6 +165,14 @@ button { font-family: inherit; }
   border: 2px solid rgba(255, 207, 77, .75); background: rgba(59, 42, 28, .7); color: #ffcf4d;
   font-family: "Baloo 2", sans-serif; font-size: 26px; font-weight: 800; pointer-events: auto; touch-action: none; }
 #btn-interact:active { background: rgba(255, 207, 77, .4); }
+/* V3 Wave 3: nút CHẠY mobile — bên phải joystick (joystick phải tới x=140,
+   nút này bắt đầu x=156 nên không đè), cùng hàng nút E nhưng ở phía trái
+   màn hình nên không đè E/minimap/drive-touch. Nằm trong #touch-ui nên
+   desktop không thấy. */
+#btn-run { position: absolute; left: 156px; bottom: 52px; width: 74px; height: 74px; border-radius: 50%;
+  border: 2px solid rgba(255, 207, 77, .75); background: rgba(59, 42, 28, .7); color: #ffcf4d;
+  font-family: "Baloo 2", sans-serif; font-size: 15px; font-weight: 800; pointer-events: auto; touch-action: none; }
+#btn-run.active { background: rgba(255, 207, 77, .4); }
 #drive-touch { position: absolute; right: 16px; bottom: 226px; display: flex; gap: 10px; pointer-events: auto; }
 .drive-btn { width: 78px; height: 58px; border-radius: 16px; border: 2px solid rgba(255,207,77,.65);
   background: rgba(59,42,28,.75); color: #ffcf4d; font-family: "Baloo 2", sans-serif; font-size: 15px; font-weight: 700; touch-action: none; }
@@ -190,6 +198,12 @@ button { font-family: inherit; }
   /* Saved indicator desktop nam phai tren (top 108) se de cot nut moi:
      chuyen sang trai, duoi panel tui do */
   #saved-indicator { top: 174px; left: 14px; right: auto; }
+  /* V3 Wave 2: card Sổ khám phá căn giữa sẽ chạm mép dưới minimap mobile
+     (minimap y 14-106, card giữa màn 844px cao 658 -> top ~93). Đẩy overlay
+     xuống dưới hàng minimap + nút (124 > 106 + đệm) và giới hạn chiều cao
+     để card cuộn được mà không đè minimap. */
+  #journal-overlay { align-items: flex-start; padding-top: 124px; }
+  .journal-card { max-height: calc(100vh - 144px); }
   #build-panel { top: auto; bottom: 196px; right: 14px; }
   #drive-hud { bottom: 232px; right: 10px; padding: 7px 11px; min-width: 86px; }
   #drive-touch { bottom: 330px; }
@@ -198,3 +212,18 @@ button { font-family: inherit; }
   .menu-card { padding: 24px; }
   .menu-card h1 { font-size: 28px; }
 }
+
+/* ---------- V3 Wave 2: quest phụ + Sổ khám phá + màu sơn khóa ---------- */
+#quest-side { font-size: 13px; font-weight: 700; color: #ffe9b8; margin-top: 2px; }
+.swatch.locked { filter: grayscale(1); opacity: .45; cursor: not-allowed; border-style: dashed; }
+.journal-card { text-align: left; max-height: 78vh; overflow-y: auto; }
+.journal-card h2 { text-align: center; }
+#journal-summary { text-align: center; }
+.journal-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,213,140,.25); }
+.j-main { display: flex; flex-direction: column; }
+.j-sub { font-size: 13px; color: #ffe9b8; opacity: .85; }
+.j-dot { width: 18px; height: 18px; border-radius: 50%; flex: none; border: 2px solid rgba(255,247,230,.5); }
+.j-dot-none { background: transparent; border-style: dashed; }
+.j-state { margin-left: auto; font-weight: 800; white-space: nowrap; }
+.j-state.done { color: #8be08b; }
+.j-state.todo { color: #ffcf4d; }

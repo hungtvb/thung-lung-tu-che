@@ -23,6 +23,8 @@ export function loadSave() {
       finale: !!d.finale,
       sunset: typeof d.sunset === 'number' ? d.sunset : 0,
       discoveredDistricts: Array.isArray(d.discoveredDistricts) ? d.discoveredDistricts : [],
+      // V3 Wave 2: key các khu đã tìm được vật phẩm riêng (save cũ thiếu -> rỗng).
+      treasures: Array.isArray(d.treasures) ? d.treasures : [],
       playTime: typeof d.playTime === 'number' ? d.playTime : 0,
       soundOn: d.soundOn !== false,
       fov: (typeof d.fov === 'number' && d.fov >= 70 && d.fov <= 95) ? Math.round(d.fov) : 82,

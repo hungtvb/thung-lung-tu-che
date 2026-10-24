@@ -43,6 +43,7 @@
       <div id="quest-head"><img id="quest-flag" src="./assets/icons/flag.png" alt="" width="22" height="22" onerror="this.style.visibility='hidden'"><span id="quest-title">Nhiệm vụ</span><span id="explore-count"></span></div>
       <div id="objective">Mục tiêu: ...</div>
       <div id="quest-progress"></div>
+      <div id="quest-side" class="hidden"></div>
       <div id="stage-dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
     </div>
     <canvas id="compass" width="360" height="30"></canvas>
@@ -94,6 +95,7 @@
   <!-- Dieu khien mobile -->
   <div id="touch-ui" class="hidden">
     <div id="joystick"><div id="joy-knob"></div></div>
+    <button id="btn-run">CHẠY</button>
     <button id="btn-interact">E</button>
     <div id="drive-touch" class="hidden">
       <button id="btn-brake" class="drive-btn">PHANH</button>
@@ -101,7 +103,7 @@
     </div>
   </div>
 
-  <div id="start-tip" class="hidden">Nhấn vào màn hình để nhìn quanh - WASD để đi - E để nhặt đồ - H: ẩn/hiện giao diện</div>
+  <div id="start-tip" class="hidden">Nhấn vào màn hình để nhìn quanh - WASD để đi - E để nhặt đồ - C: đổi góc nhìn - Shift: chạy nhanh - H: ẩn/hiện giao diện</div>
 </div>
 
 <!-- Menu bat dau -->
@@ -112,7 +114,7 @@
     <p class="menu-sub">Khám phá thung lũng, nhặt vật liệu, tự lắp chiếc xe của mình và lái đón hoàng hôn.</p>
     <button id="btn-continue" class="menu-btn primary">Chơi tiếp</button>
     <button id="btn-newgame" class="menu-btn">Chơi mới</button>
-    <p class="menu-help">WASD: đi - Chuột: nhìn - E: nhặt / lắp / lên xe - P: tạm dừng - H: ẩn/hiện giao diện</p>
+    <p class="menu-help">WASD: đi - Chuột: nhìn - E: nhặt / lắp / lên xe - C: đổi góc nhìn - Shift: chạy nhanh - P: tạm dừng - H: ẩn/hiện giao diện</p>
     <p class="menu-ver">Phiên bản v2</p>
   </div>
 </div>
@@ -123,6 +125,7 @@
     <h2>Tạm dừng</h2>
     <p id="pause-explore" class="menu-sub"></p>
     <button id="btn-resume" class="menu-btn primary">Tiếp tục</button>
+    <button id="btn-journal" class="menu-btn">Sổ khám phá (J)</button>
     <button id="btn-help2" class="menu-btn">Hướng dẫn</button>
     <button id="btn-sound" class="menu-btn">Âm thanh: Bật</button>
     <div class="setting-row">
@@ -141,14 +144,27 @@
     <table class="help-table">
       <tr><td>Nhìn quanh</td><td>Nhấn vào màn hình (khoá chuột) + di chuột / Vuốt nửa phải (mobile)</td></tr>
       <tr><td>Đi bộ</td><td>WASD / phím mũi tên / Joystick trái (mobile)</td></tr>
+      <tr><td>Chạy nhanh</td><td>Giữ Shift khi đi bộ / Giữ nút CHẠY (mobile) — nhanh hơn 1,6×, không tốn stamina</td></tr>
       <tr><td>Nhặt đồ, lắp ráp, lên/xuống xe</td><td>E / Nút E (mobile)</td></tr>
       <tr><td>Lái xe</td><td>W: ga - S: phanh/lùi - A/D: lái / Nút GA, PHANH (mobile)</td></tr>
+      <tr><td>Đổi góc nhìn</td><td>C: thứ ba (sau lưng nhân vật) / thứ nhất (mắt người chơi)</td></tr>
       <tr><td>Tạm dừng</td><td>P hoặc nút tạm dừng góc phải</td></tr>
       <tr><td>Ẩn / hiện giao diện</td><td>H hoặc Tab - giao diện cũng tự ẩn sau vài giây đứng yên và tự hiện khi chơi</td></tr>
+      <tr><td>Sổ khám phá</td><td>J - xem 13 khu, vật phẩm riêng từng khu và màu sơn đã mở khóa</td></tr>
       <tr><td>Góc nhìn (FOV)</td><td>Trượt thanh FOV 70-95 trong menu Tạm dừng - góc càng rộng nhìn càng thoáng</td></tr>
     </table>
     <p class="menu-sub">Đi theo cột sáng vàng và la bàn mảnh ở phía trên để tới mục tiêu. Tiến trình tự lưu.</p>
     <button id="btn-help-close" class="menu-btn primary">Đóng</button>
+  </div>
+</div>
+
+<!-- Sổ khám phá (V3 Wave 2) — overlay riêng ngoài #hud -->
+<div id="journal-overlay" class="overlay hidden">
+  <div class="menu-card panel journal-card">
+    <h2>Sổ khám phá</h2>
+    <p id="journal-summary" class="menu-sub"></p>
+    <div id="journal-list"></div>
+    <button id="btn-journal-close" class="menu-btn primary">Đóng (J)</button>
   </div>
 </div>
 
