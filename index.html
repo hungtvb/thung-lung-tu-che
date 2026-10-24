@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Thung Lũng Tự Chế v1</title>
+<link rel="stylesheet" href="./css/style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="game"></div>
+
+<!-- Màn hình tải -->
+<div id="loading">
+  <div class="load-card">
+    <h1>🌄 Thung Lũng Tự Chế</h1>
+    <p class="load-sub">Đang dựng thung lũng…</p>
+    <div class="load-bar"><div id="load-fill"></div></div>
+    <p id="load-pct">0%</p>
+    <p id="load-note" class="load-note"></p>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="inv" class="panel">
+    <div class="inv-row"><span class="inv-ico">🪵</span> Gỗ <b id="inv-wood">0</b></div>
+    <div class="inv-row"><span class="inv-ico">🔩</span> Sắt vụn <b id="inv-scrap">0</b></div>
+    <div class="inv-row"><span class="inv-ico">🛞</span> Lốp <b id="inv-tire">0</b></div>
+    <div class="inv-row"><span class="inv-ico">🍎</span> Táo <b id="inv-apple">0</b></div>
+  </div>
+
+  <div id="topbar">
+    <div id="objective">Mục tiêu: …</div>
+    <div id="version">Thung Lũng Tự Chế v1</div>
+  </div>
+
+  <div id="prompt" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+  <div id="vignette"></div>
+
+  <!-- Bảng lắp ráp ở gara -->
+  <div id="build-panel" class="panel hidden">
+    <h2>🔧 Gara — Lắp chiếc xe của mình</h2>
+    <div id="build-stage"></div>
+    <div id="build-cost"></div>
+    <div id="build-missing"></div>
+    <div id="swatches" class="hidden">
+      <span>Chọn màu sơn:</span>
+      <button class="swatch" data-color="0xc0392b" data-name="Đỏ táo" style="background:#c0392b" title="Đỏ táo"></button>
+      <button class="swatch" data-color="0xe67e22" data-name="Vàng bí ngô" style="background:#e67e22" title="Vàng bí ngô"></button>
+      <button class="swatch" data-color="0x8e44ad" data-name="Tím hoa" style="background:#8e44ad" title="Tím hoa"></button>
+      <span id="swatch-name">Đỏ táo</span>
+    </div>
+    <button id="build-btn">Lắp ráp (E)</button>
+    <p class="build-hint">Đi dạo quanh thung lũng để nhặt vật liệu còn thiếu.</p>
+  </div>
+
+  <!-- Điều khiển mobile -->
+  <div id="touch-ui" class="hidden">
+    <div id="joystick"><div id="joy-knob"></div></div>
+    <button id="btn-interact">E</button>
+  </div>
+
+  <div id="start-tip" class="hidden">Nhấn vào màn hình để nhìn quanh · WASD để đi · E để nhặt đồ</div>
+</div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,91 @@
+/* Thung Lũng Tự Chế v1 */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #0e1a12;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #fff; }
+#game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.hidden { display: none !important; }
+
+/* ---------- Loading ---------- */
+#loading { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(180deg, #8ec9e8 0%, #cfe8c9 55%, #7fae6a 100%); }
+.load-card { text-align: center; background: rgba(20, 40, 25, .55); padding: 34px 44px; border-radius: 20px;
+  backdrop-filter: blur(6px); box-shadow: 0 18px 50px rgba(0,0,0,.35); max-width: 90vw; }
+.load-card h1 { font-size: 30px; letter-spacing: .5px; margin-bottom: 6px; }
+.load-sub { opacity: .85; margin-bottom: 18px; }
+.load-bar { width: 300px; max-width: 70vw; height: 12px; border-radius: 8px; background: rgba(255,255,255,.25);
+  overflow: hidden; margin: 0 auto 10px; }
+#load-fill { height: 100%; width: 0%; border-radius: 8px;
+  background: linear-gradient(90deg, #ffd76a, #ff9d5c); transition: width .25s ease; }
+#load-pct { font-weight: 700; }
+.load-note { margin-top: 8px; font-size: 12.5px; color: #ffd76a; min-height: 16px; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+.panel { background: rgba(18, 32, 20, .62); border: 1px solid rgba(255,255,255,.16); border-radius: 14px;
+  backdrop-filter: blur(5px); box-shadow: 0 8px 24px rgba(0,0,0,.28); }
+
+#inv { position: absolute; top: 14px; left: 14px; padding: 10px 14px; font-size: 15px; min-width: 148px; }
+.inv-row { display: flex; align-items: center; gap: 7px; padding: 2.5px 0; }
+.inv-row b { margin-left: auto; color: #ffd76a; font-size: 16px; }
+.inv-ico { width: 20px; text-align: center; }
+.inv-row.bump { animation: bump .35s ease; }
+@keyframes bump { 30% { transform: scale(1.12); } }
+
+#topbar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); text-align: center; width: min(680px, 92vw); }
+#objective { display: inline-block; background: rgba(18, 32, 20, .62); border: 1px solid rgba(255,255,255,.16);
+  padding: 8px 18px; border-radius: 999px; font-size: 14.5px; backdrop-filter: blur(5px); }
+#version { margin-top: 6px; font-size: 11.5px; letter-spacing: 1.2px; text-transform: uppercase; opacity: .75;
+  text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+
+#prompt { position: absolute; left: 50%; bottom: 21%; transform: translateX(-50%);
+  background: rgba(18, 32, 20, .78); border: 1px solid rgba(255, 215, 106, .55); color: #ffe9a8;
+  padding: 9px 20px; border-radius: 999px; font-size: 15.5px; font-weight: 600; white-space: nowrap;
+  animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: translateX(-50%) scale(1.045); } }
+
+#toast { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); text-align: center;
+  font-size: clamp(19px, 3.4vw, 30px); font-weight: 700; color: #ffe3b3;
+  text-shadow: 0 2px 14px rgba(120, 50, 0, .75); animation: toastIn 1s ease; max-width: 90vw; }
+@keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(14px); } }
+
+#start-tip { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
+  background: rgba(18, 32, 20, .6); padding: 8px 16px; border-radius: 999px; font-size: 13.5px; white-space: nowrap; }
+#vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 2s ease;
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 110, 40, .28) 100%); }
+
+/* ---------- Build panel ---------- */
+#build-panel { position: absolute; right: 14px; top: 90px; width: 292px; max-width: calc(100vw - 28px);
+  padding: 16px 18px; pointer-events: auto; }
+#build-panel h2 { font-size: 16.5px; margin-bottom: 8px; }
+#build-stage { font-weight: 700; color: #ffd76a; margin-bottom: 6px; }
+#build-cost { font-size: 14px; line-height: 1.55; }
+#build-cost .ok { color: #9fe08a; } #build-cost .lack { color: #ff9d8a; }
+#build-missing { font-size: 13px; color: #ffb59d; min-height: 18px; margin-top: 4px; }
+#swatches { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 13.5px; flex-wrap: wrap; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.35); cursor: pointer; }
+.swatch.sel { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 10px rgba(255,255,255,.6); }
+#swatch-name { font-weight: 600; }
+#build-btn { margin-top: 12px; width: 100%; padding: 11px; border: none; border-radius: 10px; cursor: pointer;
+  font-size: 15.5px; font-weight: 700; color: #40260a;
+  background: linear-gradient(180deg, #ffd76a, #ffb84d); box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+#build-btn:disabled { filter: grayscale(.7); opacity: .55; cursor: default; }
+#build-btn:active { transform: translateY(1px); }
+.build-hint { font-size: 12.5px; opacity: .8; margin-top: 9px; }
+
+/* ---------- Touch ---------- */
+#touch-ui { position: absolute; inset: 0; }
+#joystick { position: absolute; left: 22px; bottom: 30px; width: 118px; height: 118px; border-radius: 50%;
+  background: rgba(255,255,255,.13); border: 1.5px solid rgba(255,255,255,.35); pointer-events: auto; touch-action: none; }
+#joy-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%;
+  background: rgba(255,255,255,.45); transform: translate(-50%, -50%); }
+#btn-interact { position: absolute; right: 26px; bottom: 52px; width: 74px; height: 74px; border-radius: 50%;
+  border: 2px solid rgba(255, 215, 106, .7); background: rgba(18, 32, 20, .65); color: #ffd76a;
+  font-size: 24px; font-weight: 800; pointer-events: auto; touch-action: none; }
+#btn-interact:active { background: rgba(255, 215, 106, .4); }
+
+@media (max-width: 640px) {
+  #inv { font-size: 13.5px; min-width: 128px; padding: 8px 11px; }
+  #objective { font-size: 12.5px; padding: 7px 13px; }
+  #build-panel { top: auto; bottom: 168px; right: 14px; }
+  #start-tip { display: none; }
+}
