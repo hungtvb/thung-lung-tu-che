@@ -20,11 +20,13 @@ import { Sfx } from './sfx.js';
 import { Objectives } from './objectives.js';
 import { bindGlobalInput } from './input.js';
 import { Character } from './character.js';
+import { AmbientManager } from './ambient.js';
 import { TreasureSystem, TREASURE_DEFS, TREASURE_BY_DISTRICT, FLAG_UNLOCK_COUNT } from './treasures.js';
 
 const ui = new UI();
 const bgm = new BgmPlayer();
 const sfx = new Sfx();
+const ambient = new AmbientManager();
 // HUD huong C (an/hien, thu gon quest) — logic nam het trong hud.js,
 // main chi goi API: wake / noteQuest / setHold / setDriving / update / toggleManual.
 const hud = new HudVisibility();
@@ -78,7 +80,7 @@ let gateToastArmed = true;
 // ở tốc độ JS thay vì bị kẹt ở 0.4 FPS trên SwiftShader. Mặc định false —
 // người chơi không bao giờ chạm tới (chỉ __TL_DEBUG__.setSkipRender bật).
 let skipRender = false;
-let stepDist = 0, cricketTimer = 0, fireTimer = 0, brakeTimer = 0;
+let stepDist = 0, fireTimer = 0, brakeTimer = 0;
 let lastTreasureKey = null; // để quest-complete không toast đè toast treasure vừa nhặt
 const lastSavePos = new THREE.Vector3(1e9, 0, 1e9);
 const clock = new THREE.Clock();
@@ -190,6 +192,13 @@ async function init() {
   if (worldState.zones && worldState.zones.districts) {
     totalDistricts = Object.keys(worldState.zones.districts).length;
   }
+  // V4 ambient: bed theo khu (cung nguon districtNameAt nhu HUD) + fallback
+  // khu gan nhat / gio trung tinh khi giua cac khu (xem js/ambient.js).
+  if (worldState.zones && worldState.zones.districts) {
+    ambient.bind(worldState.districtNameAt,
+      Object.values(worldState.zones.districts).map((d) => (
+        { name: d.name, center: d.center, radius: d.radius })));
+  }
 
   const masters = worldState.masters;
   await Promise.all([...new Set([...NODE_DEFS, ...TREASURE_DEFS].map((n) => n.slug))].map(async (slug) => {
@@ -252,7 +261,7 @@ async function init() {
   ui.onVirtualKey = (code, on) => vehicle.setVirtualKey(code, on);
   ui.onQuestChange = (sig, pill) => hud.noteQuest(sig, pill);
   ui.onBuildPanel = (on) => hud.setHold(on);
-  ui.onContinue = () => { started = true; ui.hideStartMenu(); bgm.start(); };
+  ui.onContinue = () => { started = true; ui.hideStartMenu(); bgm.start(); ambient.start(); };
   ui.onNewGame = () => {
     clearSave();
     try { sessionStorage.setItem('tl2-autostart', '1'); } catch (e) { /* bo qua */ }
@@ -260,7 +269,7 @@ async function init() {
   };
   ui.onPause = () => setPaused(true);
   ui.onResume = () => setPaused(false);
-  ui.onToggleSound = () => { sfx.setEnabled(!sfx.enabled); ui.setSoundLabel(sfx.enabled); doSave('sound'); };
+  ui.onToggleSound = () => { sfx.setEnabled(!sfx.enabled); ambient.setEnabled(sfx.enabled); ui.setSoundLabel(sfx.enabled); doSave('sound'); };
   ui.onFov = (v, commit) => { gameCam.setBaseFov(v); if (commit) doSave('fov'); };
   ui.onUiClick = () => sfx.ui_click();
   ui.onToggleView = () => {
@@ -340,6 +349,7 @@ async function init() {
     discovered = new Set(save.discoveredDistricts || []);
     playTime = save.playTime || 0;
     sfx.setEnabled(save.soundOn !== false);
+    ambient.setEnabled(sfx.enabled); // ambient khoi dong sau, co da ghi nho
     ui.setSoundLabel(sfx.enabled);
     if (typeof save.fov === 'number') { gameCam.setBaseFov(save.fov); ui.setFov(gameCam.baseFov); }
     ui.setInventory(collect.inventory);
@@ -379,7 +389,7 @@ async function init() {
   if (missing.length) console.warn('[game] Cac model con thieu (chi dev):', missing.join(', '));
   let autoStart = false;
   try { autoStart = sessionStorage.getItem('tl2-autostart') === '1'; sessionStorage.removeItem('tl2-autostart'); } catch (e) { /* bo qua */ }
-  if (autoStart) { started = true; ui.hideStartMenu(); } else ui.showStartMenu(hasSave());
+  if (autoStart) { started = true; ui.hideStartMenu(); ambient.start(); } else ui.showStartMenu(hasSave());
   refreshObjective();
   // Phase 2c (review L3): toast chao mung chi la loi chao, khong day
   // thao tac (chu quest trong quest-panel la noi dung nhiem vu, duoc giu).
@@ -416,6 +426,9 @@ async function init() {
     get gazeSweep() { return gazeSweep; },
     hudState: () => hud.state(),
     bgmState: () => bgm.state(),
+    ambientState: () => ambient.state(),
+    // TEST-ONLY: giong nut am thanh (SFX + ambient cung tat/mo).
+    setSoundEnabled: (v) => { sfx.setEnabled(v); ambient.setEnabled(v); ui.setSoundLabel(v); },
     bgmSwell: (target, ms) => bgm.swellTo(target, ms),
     fov: () => gameCam.info(),
     setBaseFov: (v) => { gameCam.setBaseFov(v); ui.setFov(v); },
@@ -609,6 +622,9 @@ function tick() {
   const focus = driving ? vehicle.pos : player.pos;
   // Đèn lồng/đống lửa/tàn lửa sáng cả khi đêm (glow = max(sunset, nightness)).
   worldState.update(dt, t, Math.max(sunset, nightness), focus);
+  // V4 ambient: bed theo khu + de dem phu tren (de blip cu da bo, xem duoi).
+  if (started && !ambient.started) ambient.start();
+  if (started) ambient.update(dt, focus.x, focus.z, nightness);
   const dn = worldState.districtNameAt ? worldState.districtNameAt(focus.x, focus.z) : null;
   currentDistrictName = dn;
   if (dn !== tick._lastDistrict) {
@@ -647,10 +663,9 @@ function tick() {
     stepDist += (player.sprinting ? 8.32 : 5.2) * dt;
     if (stepDist > 2.4) { stepDist = 0; sfx.footstep(); }
   } else stepDist = 0;
-  if (isNight) {
-    cricketTimer -= dt;
-    if (cricketTimer <= 0) { cricketTimer = 1.0 + Math.random() * 0.8; sfx.cricket(); }
-  }
+  // V4 ambient: de dem gio la bed loop amb-crickets (gain theo nightness
+  // trong ambient.update) — bo blip de roi rac cu (sfx.cricket) de khoi
+  // chong 2 lop de. Lua trai van la SFX cuc bo (sfx.campfire) ben duoi.
   if (Math.hypot(focus.x - 44, focus.z - 62) < 6) {
     fireTimer -= dt;
     if (fireTimer <= 0) { fireTimer = 0.6 + Math.random() * 0.4; sfx.campfire(); }
