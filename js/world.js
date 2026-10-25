@@ -114,8 +114,10 @@ function roadPlacements() {
 }
 
 export const PLACEMENTS = [
-  { slug: 'big-red-barn', x: -64, z: 12, rotY: Math.PI / 2, size: 13, mode: 'footprint', collider: 6.4 },
-  { slug: 'farmhouse', x: -63, z: 46, rotY: Math.PI / 3, size: 11, mode: 'footprint', collider: 5.4 },
+  // VISUAL V6: barn + farmhouse dùng bản bevel (vuốt cạnh) — cùng vị trí,
+  // cùng size/collider, chỉ mềm cạnh (xem models/*-sm.glb, tỉ lệ tris ≤1.5×).
+  { slug: 'big-red-barn-sm', x: -64, z: 12, rotY: Math.PI / 2, size: 13, mode: 'footprint', collider: 6.4 },
+  { slug: 'farmhouse-sm', x: -63, z: 46, rotY: Math.PI / 3, size: 11, mode: 'footprint', collider: 5.4 },
   { slug: 'farm-stand', x: 4.8, z: 53.9, rotY: Math.PI, size: 5, mode: 'footprint', collider: 2.2 },
   { slug: 'chicken-coop', x: -54, z: 56, rotY: 0.4, size: 3.5, mode: 'footprint', collider: 1.7 },
   { slug: 'car-sedan-01', x: -56, z: 38, rotY: 1.1, size: 4.4, mode: 'footprint', collider: 2.2 },
@@ -375,6 +377,75 @@ function makeDirtTexture(withTracks = false) {
   return tex;
 }
 
+// ================= VISUAL (v5+) — kết cấu mặt đất =================
+// V1: texture cỏ procedural 2 tầng trong 1 canvas 512: mảng loang lớn
+// (mềm, không đều) + hạt mịn/sợi cỏ. Nền GẦN TRẮNG để màu material nhân
+// (multiply) giữ đúng tông từng khu (farm xanh non, forest xanh đậm,
+// city xám, tuyết trắng…) mà vẫn có ≥3 tông loang — không nhuộm xanh
+// lên khu phi-cỏ. withStrokes=false: bản trơn cho dải cát/tuyết/biển
+// (sợi cỏ trên cát/biển sẽ đọc sai chất liệu).
+function makeMottleTexture(withStrokes = true) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 512;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 512);
+  let seed = withStrokes ? 13579 : 24680;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  // Mảng loang lớn (tầng 1): gradient xuyên tâm mềm, 2 họ xám-xanh / ấm
+  for (let i = 0; i < 90; i++) {
+    const x = rnd() * 512, y = rnd() * 512, r = 30 + rnd() * 90;
+    const col = rnd() > 0.5 ? '206,226,210' : '214,222,200';
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, `rgba(${col},0.30)`);
+    grad.addColorStop(1, `rgba(${col},0)`);
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  // Mảng tối (tầng 1b): chỗ trũng, bóng cây
+  for (let i = 0; i < 60; i++) {
+    const x = rnd() * 512, y = rnd() * 512, r = 20 + rnd() * 60;
+    const grad = g.createRadialGradient(x, y, 0, x, y, r);
+    grad.addColorStop(0, 'rgba(120,140,110,0.20)');
+    grad.addColorStop(1, 'rgba(120,140,110,0)');
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  // Hạt mịn (tầng 2): 512px/40m ≈ 13px/m → hạt 1.5px ≈ 12cm
+  for (let i = 0; i < 9000; i++) {
+    g.fillStyle = rnd() > 0.5 ? 'rgba(90,110,80,0.25)' : 'rgba(255,255,255,0.35)';
+    g.fillRect(rnd() * 512, rnd() * 512, 1.5, 1.5);
+  }
+  if (withStrokes) {
+    // Sợi cỏ mảnh, góc ngẫu nhiên, thưa (không thành râu đều)
+    for (let i = 0; i < 2600; i++) {
+      const x = rnd() * 512, y = rnd() * 512, a = rnd() * Math.PI, l = 2 + rnd() * 4;
+      g.strokeStyle = rnd() > 0.5 ? 'rgba(100,130,90,0.30)' : 'rgba(140,160,120,0.30)';
+      g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+let _grassTex = null, _plainTex = null;
+function grassTexture(repeat) {
+  if (!_grassTex) _grassTex = makeMottleTexture(true);
+  const t = _grassTex.clone();
+  t.needsUpdate = true;
+  t.repeat.set(repeat, repeat);
+  return t;
+}
+function plainTexture(rx, ry) {
+  if (!_plainTex) _plainTex = makeMottleTexture(false);
+  const t = _plainTex.clone();
+  t.needsUpdate = true;
+  t.repeat.set(rx, ry);
+  return t;
+}
+
 // Phase 2b: hình học đường dùng chung cho cả vẽ lẫn vật lý (tốc độ xe
 // theo mặt đường). Tọa độ Y HỆT bản vẽ 2a — chỉ tách ra hằng số để
 // distToRoad() tính đúng trên cùng polyline.
@@ -398,6 +469,78 @@ export function distToRoad(x, z) {
   for (const s of ROAD_FARM_LOOP) segs.push(s);
   for (const [a, b] of segs) best = Math.min(best, _segDist(x, z, a[0], a[1], b[0], b[1]));
   return best;
+}
+
+// ================= VISUAL V2 — blob hữu cơ thay tile vuông ================
+// 84 vật layer 'flat' (farm 8, bayou 31, forest 33, wasteland 5, boardwalk
+// 4, ruins 1, arctic 2) vốn là slab GLB vuông 15–17m: thay bằng blob
+// CircleGeometry viền nhiễu (±20% bán kính, seed theo vị trí — không
+// nhấp nháy) + alpha mờ dần ở viền. zones.json GIỮ NGUYÊN (sửa trong
+// code, đảo ngược được); flat vốn không collider nên gameplay không đổi.
+let _blobAlpha = null;
+function blobAlphaMap() {
+  if (_blobAlpha) return _blobAlpha;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 256;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.7, '#ffffff');
+  grad.addColorStop(1, '#000000');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 256, 256);
+  _blobAlpha = new THREE.CanvasTexture(c);
+  return _blobAlpha;
+}
+// Chất mặt theo slug (thứ tự quan trọng: nước/bờ/tuyết/dune trước đá/cát).
+function blobSurface(slug) {
+  if (/(pool|puddle|canal|river|stream|water|swimming|melt|surf|foam)/.test(slug))
+    return { color: 0x3a7fb5, kind: 'water' };
+  if (slug.includes('shore')) return { color: 0xb5a67e, kind: 'shore' };
+  if (/(snow|ice|glacier|pack)/.test(slug)) return { color: 0xeef4f8, kind: 'snow' };
+  if (slug.includes('dune')) return { color: 0xd9b878, kind: 'sand' };
+  if (/(cobble|flagstone|concrete|plaza|paving|terrazzo|sidewalk|platform|station|ballast|cinder|gravel|ash|rubble|slab|yard|embankment|slope|tunnel)/.test(slug))
+    return { color: 0x8d8578, kind: 'stone' };
+  if (/(sand|beach)/.test(slug)) return { color: 0xc9b083, kind: 'sand' };
+  if (/(dirt|mud|mulch|plough|stubble|harvest|path)/.test(slug)) return { color: 0x8a6a44, kind: 'dirt' };
+  return { color: null, kind: 'grass' }; // cỏ/ruộng: lấy màu nền khu
+}
+const _blobMats = new Map();
+function makeTerrainBlob(it, groundColor) {
+  const r = ((it.size || 15) / 2) * 0.98;
+  const geo = new THREE.CircleGeometry(r, 30);
+  // Nhiễu viền: seed cố định theo vị trí (hash x/z) — mọi frame giống nhau.
+  let seed = Math.abs(Math.round(it.x * 73.7 + it.z * 149.3)) + 1;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const pos = geo.attributes.position;
+  for (let i = 1; i < pos.count; i++) {
+    const f = 1 + (rnd() - 0.5) * 0.4;
+    pos.setX(i, pos.getX(i) * f);
+    pos.setY(i, pos.getY(i) * f);
+  }
+  const s = blobSurface(it.slug);
+  const key = `${s.kind}:${s.color ?? groundColor}`;
+  let mat = _blobMats.get(key);
+  if (!mat) {
+    const isWater = s.kind === 'water';
+    mat = new THREE.MeshStandardMaterial({
+      color: s.color ?? groundColor,
+      roughness: isWater ? 0.15 : 1,
+      metalness: isWater ? 0.05 : 0,
+      map: isWater ? plainTexture(1, 1) : grassTexture(1),
+      transparent: true,
+      opacity: isWater ? 0.92 : 1,
+      alphaMap: blobAlphaMap(),
+      depthWrite: false,
+    });
+    _blobMats.set(key, mat);
+  }
+  const m = new THREE.Mesh(geo, mat);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(it.x, -0.02, it.z);
+  m.receiveShadow = true;
+  m.userData.slug = it.slug;
+  return m;
 }
 
 // Phase 2b: luật collider theo LOẠI vật, thay luật mù size>=5.5 (xem
@@ -512,20 +655,69 @@ function buildMegaRoads(scene) {
   for (const [a, b] of ROAD_COAST) stripSeg(a[0], a[1], b[0], b[1]);
 }
 
+// VISUAL V3: mép biển/mép tuyết lượn sóng thay vì thẳng như kẻ thước.
+// Sóng = tổng 3 sin (biên độ tổng ≤ ~5.3m, bước sóng 24–41m) + seed pha
+// riêng cho cát và tuyết, để dải cát lấn vào cỏ và tuyết lấn vào rừng
+// theo đường lượn. Cùng hàm này dùng cho dải cát, dải tuyết, dải bọt
+// sóng và vị trí đồ trang trí ven bờ (không lệch nhau).
+function edgeWave(x, phase) {
+  return 2.6 * Math.sin((x * Math.PI * 2) / 34 + phase)
+    + 1.7 * Math.sin((x * Math.PI * 2) / 24 + phase * 2.1)
+    + 1.0 * Math.sin((x * Math.PI * 2) / 41 + phase * 0.7);
+}
+
+// Dải đất lượn: vành đai dọc X, biên bắc zN(x) / biên nam zS(x) là hàm.
+function wavyStrip(x0, x1, step, zN, zS, y, mat) {
+  const cols = Math.floor((x1 - x0) / step) + 1;
+  const pos = new Float32Array(cols * 2 * 3);
+  const uv = new Float32Array(cols * 2 * 2);
+  const idx = [];
+  for (let i = 0; i < cols; i++) {
+    const x = x0 + i * step;
+    pos.set([x, y, zN(x)], i * 6);
+    pos.set([x, y, zS(x)], i * 6 + 3);
+    uv.set([x / 40, 0], i * 4);
+    uv.set([x / 40, 1], i * 4 + 2);
+    if (i > 0) {
+      const a = (i - 1) * 2, b = a + 1, c = a + 2, d = a + 3;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, mat);
+  m.receiveShadow = true;
+  return m;
+}
+
 // Phase 2a: dải địa hình đè lên đĩa khu — y cao hơn đĩa (-0.05) nhưng thấp
 // hơn dải đường (-0.01) để đường vẫn đọc được trên cát/tuyết.
+// VISUAL V3: biển / cát / tuyết / bọt sóng đều là dải lượn (ribbon) theo
+// edgeWave — biển chia sẻ đúng đường cong mép nam cát (phase 4.7) nên
+// ranh cát/biển lượn, không còn đường thẳng 1300m. Bọt sóng trắng mờ
+// chạy dọc mép nước.
 function buildTerrainBands(scene) {
-  const band = (w, l, x, z, y, color) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l),
-      new THREE.MeshStandardMaterial({ color, roughness: 1 }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(x, y, z);
-    m.receiveShadow = true;
-    scene.add(m);
-  };
-  band(1300, 160, 0, 570, -0.03, 0x3a8fc0);   // biển z>=490
-  band(1300, 20, 0, 480, -0.035, 0xc9b083);  // cát 470-490 (cổng finale nằm đây)
-  band(1300, 200, 0, -550, -0.04, 0xeef4f8); // tuyết z<-450
+  // Biển: mép bắc LƯỢN CÙNG đường cong với mép nam của cát (cùng hàm
+  // edgeWave phase 4.7) để ranh cát/biển là đường lượn, không còn thẳng
+  // ở z=490 — dải cát chìm dưới biển (y thấp hơn) sẽ không che được.
+  const seaMat = new THREE.MeshStandardMaterial({ color: 0x3a8fc0, roughness: 0.6, map: plainTexture(1, 1) });
+  scene.add(wavyStrip(-650, 650, 5,
+    (x) => 490 + edgeWave(x, 4.7), (x) => 650, -0.03, seaMat));
+  const sandMat = new THREE.MeshStandardMaterial({ color: 0xc9b083, roughness: 1, map: plainTexture(1, 1) });
+  // Cát: biên bắc ~470, biên nam ~490, cả hai lượn (cát lấn cỏ + lấn biển).
+  scene.add(wavyStrip(-650, 650, 5,
+    (x) => 470 + edgeWave(x, 1.3), (x) => 490 + edgeWave(x, 4.7), -0.035, sandMat));
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xeef4f8, roughness: 1, map: plainTexture(1, 1) });
+  // Tuyết: biên nam ~-450 lượn, biên bắc xa -650 thẳng (ngoài tầm nhìn).
+  scene.add(wavyStrip(-650, 650, 5,
+    (x) => -650, (x) => -450 + edgeWave(x, 2.9), -0.04, snowMat));
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false });
+  // Bọt sóng: dải hẹp ôm mép nam của cát (mép nước), lượn cùng sóng cát.
+  scene.add(wavyStrip(-650, 650, 5,
+    (x) => 490 + edgeWave(x, 4.7) - 2, (x) => 490 + edgeWave(x, 4.7) + 1, -0.028, foamMat));
 }
 
 // ================= TRANG ĐIỂM MẶT ĐẤT (beauty pass) =================
@@ -586,8 +778,10 @@ export async function buildWorld(scene, loader) {
   state.farmGroup = farm;
 
   // Nền toàn bản đồ + nền màu từng khu (zones.json) + đường lớn
+  // VISUAL V1: nền cỏ có kết cấu — texture loang 2 tầng, màu material
+  // nhân giữ tông khu; 1300m / 40m ≈ repeat 32, 0 draw call mới.
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1300, 1300),
-    new THREE.MeshStandardMaterial({ color: 0x61924a, roughness: 1 }));
+    new THREE.MeshStandardMaterial({ color: 0x61924a, roughness: 1, map: grassTexture(32) }));
   ground.rotation.x = -Math.PI / 2; ground.position.y = -0.09; ground.receiveShadow = true;
   scene.add(ground);
 
@@ -603,8 +797,9 @@ export async function buildWorld(scene, loader) {
     for (const [id, d] of Object.entries(zones.districts)) {
       // Beauty pass: nền khu là ĐĨA TRÒN thay cho ô vuông — hết cảnh "vá màu
       // ô vuông cạnh sắc" giữa các khu (audit B0/B1).
+      // VISUAL V1: đĩa khu cũng ăn texture loang (repeat ≈ đường kính/40m).
       const p = new THREE.Mesh(new THREE.CircleGeometry(d.radius, 56),
-        new THREE.MeshStandardMaterial({ color: d.ground, roughness: 1 }));
+        new THREE.MeshStandardMaterial({ color: d.ground, roughness: 1, map: grassTexture(Math.max(2, Math.round(d.radius * 2 / 40))) }));
       p.rotation.x = -Math.PI / 2;
       p.position.set(d.center[0], -0.05, d.center[1]);
       p.receiveShadow = true;
@@ -866,6 +1061,81 @@ export async function buildWorld(scene, loader) {
   }));
   scene.add(state.emberPoints);
 
+  // ---- VISUAL V5: mây trôi toàn cảnh (giữ nguyên mây GLB theo khu) ----
+  // 10 sprite mềm vẽ bằng canvas, trôi chậm ngang bản đồ, quấn vòng ở
+  // biên. Opacity/màu theo ngày/đêm (cập nhật trong state.update).
+  const cloudTex = (() => {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    let seed = 777;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 7; i++) {
+      const x = 50 + rnd() * 156, y = 90 + rnd() * 60, r = 35 + rnd() * 55;
+      const grad = g.createRadialGradient(x, y, 0, x, y, r);
+      grad.addColorStop(0, 'rgba(255,255,255,0.85)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = grad;
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  })();
+  const clouds = [];
+  {
+    let seed = 4242;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 10; i++) {
+      const mat = new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(60 + rnd() * 90, 20 + rnd() * 25, 1);
+      sp.position.set(-600 + rnd() * 1200, 120 + rnd() * 60, -600 + rnd() * 1200);
+      scene.add(sp);
+      clouds.push({ sp, vx: 1 + rnd() * 1 });
+    }
+  }
+  state.clouds = clouds;
+
+  // ---- VISUAL V3 (tiếp): đồ trang trí phá đường thẳng ven bờ ----
+  // Đá + lau sậy dọc mép cát (ôm đúng mép nam lượn của dải cát), đụn
+  // tuyết dọc mép tuyết. Bỏ qua chỗ gần đường (distToRoad < 8) và cổng
+  // finale (cách (0,485) < 10m) để không che đường/cổng. Không collider.
+  function buildCoastDecor() {
+    const decor = [];
+    let seed = 999;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    const nearRoadOrGate = (x, z) =>
+      distToRoad(x, z) < 8 || Math.hypot(x - 0, z - 485) < 10;
+    for (let x = -600; x <= 600; x += 50) {
+      const jx = x + (rnd() - 0.5) * 24;
+      const edge = 490 + edgeWave(jx, 4.7);
+      if (rnd() > 0.4 && !nearRoadOrGate(jx, edge - 3)) {
+        decor.push({ slug: 'boulder', x: jx, z: edge - 3 - rnd() * 4, size: 1 + rnd() * 1.2, mode: 'footprint' });
+      }
+      if (rnd() > 0.5 && !nearRoadOrGate(jx + 12, edge - 2)) {
+        decor.push({ slug: 'cattail-reed-clump', x: jx + 12, z: edge - 2 - rnd() * 3, size: 1.2 + rnd() * 0.6, mode: 'height' });
+      }
+    }
+    for (let x = -600; x <= 600; x += 70) {
+      const jx = x + (rnd() - 0.5) * 30;
+      const edge = -450 + edgeWave(jx, 2.9);
+      if (!nearRoadOrGate(jx, edge + 4)) {
+        decor.push({ slug: 'arctic-snow-drift', x: jx, z: edge + 4 + rnd() * 5, size: 2 + rnd() * 2, mode: 'footprint' });
+      }
+    }
+    return decor;
+  }
+  const coastDecor = buildCoastDecor();
+  // Đặt decor ven bờ (boulder + lau sậy đã nạp qua slugsNeeded; chỉ thêm
+  // arctic-snow-drift nếu chưa có). Không collider — đá/lau/đụn tuyết mềm.
+  if (!masters['arctic-snow-drift']) masters['arctic-snow-drift'] = await loadMaster(loader, 'arctic-snow-drift');
+  for (const cfg of coastDecor) {
+    const g = place(masters[cfg.slug], cfg);
+    if (g) scene.add(g);
+  }
+  console.log(`[visual-v3] decor ven bo: ${coastDecor.length} vat`);
+
   // ---- Streaming các khu ----
   const LOAD_IN = 190, UNLOAD_OUT = 300;
   async function loadDistrict(id) {
@@ -875,7 +1145,22 @@ export async function buildWorld(scene, loader) {
     if (!D.group) {
       D.group = new THREE.Group();
       D.colliderList = [];
-      const slugs = [...new Set(D.items.map((i) => i.slug))];
+      // VISUAL V6: nhà village dùng bản bevel (vuốt cạnh) thay model gốc.
+      // Không đổi zones.json — remap trong code, đảo ngược được. Các nhà
+      // đã nặng/detai sẵn (home-front-stepfree-01 41k tris, boarded-store
+      // 35k), nhà vòm/mô đất (quonset/turf), phế tích và hàng rào KHÔNG
+      // remap; 3 nhà góc tách đỉnh (two-story/bungalow/ranch) bevel không
+      // ăn (góc không nối) nên giữ nguyên — xem VISUAL-REPORT.
+      const MODEL_REMAP = {
+        'home-cottage-01': 'home-cottage-01-sm',
+        'home-thatched-house-01': 'home-thatched-house-01-sm',
+        'general-store': 'general-store-sm',
+        'bld-general-store-01': 'bld-general-store-01-sm',
+        'bait-shack': 'bait-shack-sm',
+        'stabbur-storehouse': 'stabbur-storehouse-sm',
+        'smithy-forge': 'smithy-forge-sm',
+      };
+      const slugs = [...new Set(D.items.flatMap((i) => [i.slug, MODEL_REMAP[i.slug]].filter(Boolean)))];
       await Promise.all(slugs.map(async (s) => { state.masters[s] = await loadMaster(loader, s); }));
       for (const it of D.items) {
         // BEAUTY PASS — bầu trời là việc của gradient + fog toàn cảnh, KHÔNG
@@ -885,24 +1170,48 @@ export async function buildWorld(scene, loader) {
         // chứa mây ngay trên chuồng đỏ (audit R10). Cụm mây giữ lại nhưng
         // thu nhỏ ≤26m và nâng đáy lên ≥55m để đọc thành mây xa.
         if (it.layer === 'sky' && !it.slug.includes('cloud')) continue;
+        // VISUAL V2: vật nền layer 'flat' không dựng GLB vuông nữa — blob
+        // hữu cơ (xem makeTerrainBlob). Flat vốn collider 0 nên không đụng
+        // gameplay; không che đường (blob y=-0.02 thấp hơn dải đường -0.01).
+        if (it.layer === 'flat') {
+          const blob = makeTerrainBlob(it, D.meta.ground);
+          D.group.add(blob);
+          continue;
+        }
+        // VISUAL V6: dùng model bevel nếu có remap (collider tính theo
+        // slug mới — đã kiểm: cùng kết quả với slug cũ cho 7 nhà này).
+        const src = MODEL_REMAP[it.slug] ? { ...it, slug: MODEL_REMAP[it.slug] } : it;
         // Tile đường ở mọi khu đều là slab dày — chôn slab, mặt đường về y≈0.04
-        let cfg = (it.slug.startsWith('road-') || it.slug === 'farm-lane') ? { ...it, topY: 0.40 } : it;
+        let cfg = (src.slug.startsWith('road-') || src.slug === 'farm-lane') ? { ...src, topY: 0.40 } : src;
         // Tile nền cỡ lớn của district (ballast, lawn, flagstone…) cũng là
         // slab đặc ~1.5m như tile đường — hạ mặt trên về sát đất.
-        if (it.layer !== 'sky' && cfg.topY === undefined && it.slug.includes('tile') && it.size >= 10) {
-          cfg = { ...it, topY: 0.06 };
+        if (src.layer !== 'sky' && cfg.topY === undefined && src.slug.includes('tile') && src.size >= 10) {
+          cfg = { ...src, topY: 0.06 };
         }
-        if (it.layer === 'sky') cfg = { ...cfg, size: Math.min(cfg.size || 26, 26) };
-        const g = place(state.masters[it.slug], cfg);
+        if (src.layer === 'sky') cfg = { ...cfg, size: Math.min(cfg.size || 26, 26) };
+        const g = place(state.masters[src.slug], cfg);
         if (!g) continue;
         if (it.layer === 'sky') {
           g.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
+          // VISUAL FIX S2: cụm mây GLB nhìn từ dưới lên đen thui vì vật liệu
+          // MeshStandardMaterial chỉ được chiếu sáng từ trên. Chỉ áp cho
+          // vật layer 'sky' (slug chứa 'cloud' đã lọc ở trên) — các prop
+          // mặt đất tên 'cloud' (cloud-set-soft-01, wheel-spark-cloud,
+          // swamp-mist-cloud) không đi qua nhánh này nên không bị đụng.
+          // Thay bằng vật liệu unlit xám nhạt, giữ vertexColors để còn
+          // biến thiên sắc độ; vật liệu mới tạo riêng từng mesh nên không
+          // chạm master cache dùng chung (place() clone chia sẻ material).
+          if (it.slug.includes('cloud')) {
+            g.traverse((o) => {
+              if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: 0xf2f5f6, vertexColors: !!o.geometry.attributes.color });
+            });
+          }
           g.updateMatrixWorld(true);
           const bb = new THREE.Box3().setFromObject(g);
           if (bb.min.y < 55) g.position.y += 55 - bb.min.y;
         }
         D.group.add(g);
-        const cr = colliderFor(it);
+        const cr = colliderFor(src);
         if (cr > 0) {
           D.colliderList.push({ x: it.x, z: it.z, r: cr, district: id });
         }
@@ -936,7 +1245,20 @@ export async function buildWorld(scene, loader) {
   };
 
   let streamTimer = 0;
-  state.update = (dt, t, sunset, focus) => {
+  const _cloudWhite = new THREE.Color(0xffffff);
+  const _cloudDusk = new THREE.Color(0xffc890);
+  const _cloudCol = new THREE.Color();
+  state.update = (dt, t, sunset, nightness, focus) => {
+    // VISUAL V5: mây trôi + đổi màu/độ mờ theo ngày/hoàng hôn/đêm.
+    const duskF = sunset * (1 - (nightness || 0));
+    _cloudCol.lerpColors(_cloudWhite, _cloudDusk, duskF).multiplyScalar(1 - 0.45 * (nightness || 0));
+    for (const c of clouds) {
+      c.sp.position.x += c.vx * dt;
+      if (c.sp.position.x > 650) c.sp.position.x = -650;
+      c.sp.material.opacity = 0.85 * (1 - 0.55 * (nightness || 0));
+      c.sp.material.color.copy(_cloudCol);
+    }
+    const glow = Math.max(sunset, nightness || 0);
     // streaming theo vị trí người chơi/xe
     streamTimer -= dt;
     if (streamTimer <= 0 && focus) {
@@ -968,12 +1290,14 @@ export async function buildWorld(scene, loader) {
         a.group.position.y = Math.abs(Math.sin(t * 6 + a.phase)) * 0.03;
       }
     }
-    const glow = sunset * (0.9 + Math.sin(t * 9) * 0.08);
-    for (const l of state.lanternLights) l.intensity = glow * 14;
-    if (state.campfireLight) state.campfireLight.intensity = sunset * (16 + Math.sin(t * 11) * 3 + Math.sin(t * 23) * 2);
+    // Đèn lồng/lửa/tàn lửa sáng cả khi đêm: dùng max(sunset, nightness)
+    // (trước đây main đã gộp sẵn; nay update nhận 2 tham số riêng).
+    const lampGlow = glow * (0.9 + Math.sin(t * 9) * 0.08);
+    for (const l of state.lanternLights) l.intensity = lampGlow * 14;
+    if (state.campfireLight) state.campfireLight.intensity = glow * (16 + Math.sin(t * 11) * 3 + Math.sin(t * 23) * 2);
     if (state.emberPoints) {
-      state.emberPoints.material.opacity = sunset * 0.9;
-      if (sunset > 0.05) {
+      state.emberPoints.material.opacity = glow * 0.9;
+      if (glow > 0.05) {
         const arr = state.emberPoints.geometry.attributes.position.array;
         for (let i = 0; i < arr.length; i += 3) {
           arr[i + 1] += dt * (0.35 + (i % 5) * 0.06);

@@ -443,6 +443,10 @@ async function init() {
     setSoundEnabled: (v) => { sfx.setEnabled(v); ambient.setEnabled(v); ui.setSoundLabel(v); },
     bgmSwell: (target, ms) => bgm.swellTo(target, ms),
     fov: () => gameCam.info(),
+    // TEST-ONLY (VISUAL): dat truc tiep do hoang hon de chup troi 4 thoi
+    // diem ma khong can lai xe; do perf renderer (draw call / tris).
+    setSunset: (v) => { sunset = THREE.MathUtils.clamp(v, 0, 1); },
+    perf: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
     setBaseFov: (v) => { gameCam.setBaseFov(v); ui.setFov(v); },
     minimapMode: () => (nav ? nav.lastMapMode : null),
     get driving() { return driving; },
@@ -630,10 +634,15 @@ function tick() {
   if (isNight !== lastDayNight) { lastDayNight = isNight; ui.setDayNight(isNight); }
   daylight.apply(sunset);
   daylight.applyNight(nightness);
+  // VISUAL FIX M1: vòm trời phải bám camera — shader tính hướng mặt trời /
+  // mặt trăng / sao từ gốc tọa độ của vòm, nên vòm đứng yên ở gốc sẽ lệch
+  // hướng khi người chơi đi xa spawn (tới ~35° ở biên map). Vòm r=900,
+  // camera far 1600 nên bám camera vẫn bao quanh, chỉ sửa hướng.
+  daylight.skyDome.position.copy(camera.position);
 
   const focus = driving ? vehicle.pos : player.pos;
-  // Đèn lồng/đống lửa/tàn lửa sáng cả khi đêm (glow = max(sunset, nightness)).
-  worldState.update(dt, t, Math.max(sunset, nightness), focus);
+  // VISUAL V5: update nhận sunset + nightness riêng (mây + đèn tự gộp).
+  worldState.update(dt, t, sunset, nightness, focus);
   // V4 ambient: bed theo khu + de dem phu tren (de blip cu da bo, xem duoi).
   if (started && !ambient.started) ambient.start();
   if (started) ambient.update(dt, focus.x, focus.z, nightness);
