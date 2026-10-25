@@ -130,6 +130,13 @@ button { font-family: inherit; }
 #vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 2s ease;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 110, 40, .28) 100%); }
 
+/* BEAUTY B4: vignette mềm thường trực (riêng với #vignette cam của finale
+   — cái này không toggle theo sự kiện). Con đầu của #hud nên mọi HUD vẽ
+   đè lên nó, không tối góc nút/pill. 0 chi phí WebGL; KHÔNG bloom /
+   EffectComposer ở phase này (đắt mobile, dễ cháy nắng/mây đã sáng). */
+#vignette-soft { position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, .18) 100%); }
+
 /* ---------- Build panel ---------- */
 /* Phase 2c (mockup): bang 340px ben phai, tu y 220 (duoi cum minimap/nut),
    khong che nhan vat/xe o giua-trai. */

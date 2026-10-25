@@ -1061,6 +1061,34 @@ export async function buildWorld(scene, loader) {
   }));
   scene.add(state.emberPoints);
 
+  // BEAUTY B7.1 (tùy chọn): đom đóm đêm — 100 điểm, 1 draw call, chỉ
+  // farm/forest, chỉ khi nightness > 0,3. Bay lượn nhẹ quanh vị trí cố
+  // định (cập nhật trong state.update). Không gameplay, không collider.
+  const FIREFLY_N = 100;
+  const fireflyBase = new Float32Array(FIREFLY_N * 3);
+  const fireflyPhase = new Float32Array(FIREFLY_N);
+  {
+    let seed = 31337;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < FIREFLY_N; i++) {
+      const inForest = i % 2 === 1;
+      const cx = inForest ? -440 : 0, cz = inForest ? -200 : 0;
+      const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * 80;
+      fireflyBase[i * 3] = cx + Math.cos(a) * rr;
+      fireflyBase[i * 3 + 1] = 0.8 + rnd() * 1.4;
+      fireflyBase[i * 3 + 2] = cz + Math.sin(a) * rr;
+      fireflyPhase[i] = rnd() * Math.PI * 2;
+    }
+  }
+  const fireflyGeo = new THREE.BufferGeometry();
+  fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyBase.slice(), 3));
+  state.fireflyPoints = new THREE.Points(fireflyGeo, new THREE.PointsMaterial({
+    color: 0xd8ff9a, size: 0.35, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
+  state.fireflyPoints.visible = false;
+  scene.add(state.fireflyPoints);
+
   // ---- VISUAL V5: mây trôi toàn cảnh (giữ nguyên mây GLB theo khu) ----
   // 10 sprite mềm vẽ bằng canvas, trôi chậm ngang bản đồ, quấn vòng ở
   // biên. Opacity/màu theo ngày/đêm (cập nhật trong state.update).
@@ -1307,6 +1335,23 @@ export async function buildWorld(scene, loader) {
       }
     }
     if (state.padRing) state.padRing.material.opacity = 0.4 + Math.sin(t * 2) * 0.18;
+    // BEAUTY B7.1: đom đóm — chỉ đêm (nightness > 0,3), mờ dần theo đêm.
+    if (state.fireflyPoints) {
+      const n = nightness || 0;
+      const on = n > 0.3 ? Math.min(1, (n - 0.3) / 0.7) : 0;
+      state.fireflyPoints.visible = on > 0;
+      state.fireflyPoints.material.opacity = on * 0.9;
+      if (on > 0) {
+        const arr = state.fireflyPoints.geometry.attributes.position.array;
+        for (let i = 0; i < FIREFLY_N; i++) {
+          const ph = fireflyPhase[i];
+          arr[i * 3] = fireflyBase[i * 3] + Math.sin(t * 0.7 + ph) * 0.8;
+          arr[i * 3 + 1] = fireflyBase[i * 3 + 1] + Math.sin(t * 1.1 + ph * 1.7) * 0.3;
+          arr[i * 3 + 2] = fireflyBase[i * 3 + 2] + Math.cos(t * 0.5 + ph) * 0.8;
+        }
+        state.fireflyPoints.geometry.attributes.position.needsUpdate = true;
+      }
+    }
   };
 
   return state;

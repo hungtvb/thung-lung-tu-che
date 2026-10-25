@@ -11,8 +11,16 @@ const SKY_DAY = 0x8ec9e8;
 const DAY = { sky: new THREE.Color(SKY_DAY), sun: new THREE.Color(0xffe2ae), pos: new THREE.Vector3(58, 58, 22), sunI: 2.7, hemiI: 0.95 };
 const DUSK = { sky: new THREE.Color(0xf0874f), sun: new THREE.Color(0xff8c42), pos: new THREE.Vector3(-70, 9, 30), sunI: 1.5, hemiI: 0.42 };
 const SHADOW_SPAN = 85;
-const SHADOW_MAP = 2048;
 const SHADOW_FAR = 300;
+// BEAUTY B1: shadow map theo thiết bị (định nghĩa tại startup, không đổi
+// giữa chừng): cảm ứng / màn hẹp → 1024, còn lại 2048.
+const TOUCH_LIKE = (typeof window !== 'undefined')
+  && (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768);
+const SHADOW_MAP = TOUCH_LIKE ? 1024 : 2048;
+// BEAUTY B2: màu đất hemi theo thời gian + ánh trăng.
+const HEMI_GROUND_DAY = new THREE.Color(0x63904a);
+const HEMI_GROUND_DUSK = new THREE.Color(0x7a5a3a);
+const HEMI_GROUND_NIGHT = new THREE.Color(0x1a2430);
 
 // Cặp màu trời: chân trời (fog bám màu này) / thiên đỉnh, cho 3 mốc.
 const SKY = {
@@ -90,6 +98,14 @@ export class Daylight {
     this.hemi = new THREE.HemisphereLight(0xcfe8ff, 0x63904a, DAY.hemiI);
     scene.add(this.hemi);
 
+    // BEAUTY B2: ánh trăng — directional xanh lạnh, KHÔNG castShadow
+    // (rẻ), chỉ sáng khi nightness > 0. Không bóng nên vị trí tuyệt đối
+    // cũng được (chỉ hướng mới quan trọng).
+    this.moon = new THREE.DirectionalLight(0x8fa8d0, 0);
+    this.moon.position.copy(MOON_DIR).multiplyScalar(150);
+    scene.add(this.moon);
+
+    this._sunDir = new THREE.Vector3(0, 1, 0);
     this.sun = new THREE.DirectionalLight(0xffe2ae, DAY.sunI);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
@@ -126,6 +142,13 @@ export class Daylight {
     u.topColor.value.copy(this._top);
     // Luật cũ giữ nguyên: fog bám màu chân trời (đất xa không cắt khỏi trời).
     this.scene.fog.color.copy(this._c);
+    // BEAUTY B3: fog near/far theo thời gian (ngày 200/780 → hoàng hôn
+    // 170/700 → đêm 130/600). Guardrail cứng: far đêm KHÔNG dưới 550m
+    // để cột sáng kho báu + biển chỉ đường không bị fog nuốt.
+    this.scene.fog.near = THREE.MathUtils.lerp(
+      THREE.MathUtils.lerp(200, 170, s), 130, n);
+    this.scene.fog.far = Math.max(550,
+      THREE.MathUtils.lerp(THREE.MathUtils.lerp(780, 700, s), 600, n));
     u.sunDir.value.copy(this.sun.position).normalize();
     u.sunColor.value.copy(this.sun.color);
     u.sunI.value = 1 - n;
@@ -138,8 +161,38 @@ export class Daylight {
     this.sun.color.lerpColors(DAY.sun, DUSK.sun, s);
     this.sun.intensity = THREE.MathUtils.lerp(DAY.sunI, DUSK.sunI, s);
     this.sun.position.lerpVectors(DAY.pos, DUSK.pos, s);
+    // BEAUTY B1: giữ hướng nắng gốc (chuẩn hóa) để followFocus() đặt lại
+    // gốc sáng quanh focus mà không làm lệch hướng (áp dụng sau apply mỗi
+    // frame nên hướng này luôn là hướng ngày/hoàng hôn thuần, không cộng
+    // dồn với focus của frame trước).
+    this._sunDir.copy(this.sun.position).normalize();
     this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemiI, DUSK.hemiI, s);
+    // BEAUTY B2: màu đất hemi ngày → hoàng hôn (đêm xử lý ở applyNight).
+    this.hemi.groundColor.lerpColors(HEMI_GROUND_DAY, HEMI_GROUND_DUSK, s);
     this._updateSky();
+  }
+
+  // BEAUTY B1: bóng đổ bám theo focus (người đi bộ / xe). Đặt target và
+  // gốc sáng quanh focus, giữ nguyên hướng nắng: hộp bóng ±85m di chuyển
+  // theo người chơi thay vì chết ở gốc tọa độ. Gọi SAU apply()/applyNight()
+  // mỗi frame (apply đặt lại vị trí tuyệt đối nên follow không cộng dồn).
+  // Không snap theo lưới texel: shadow camera di chuyển mượt theo focus,
+  // texel ~8cm (2048/170m) nên shimmer nếu có cũng nhỏ — kiểm bằng mắt
+  // trên máy thật (ảnh tĩnh không thấy shimmer).
+  followFocus(focus) {
+    this.sun.target.position.set(focus.x, 0, focus.z);
+    this.sun.position.copy(this._sunDir).multiplyScalar(150);
+    this.sun.position.x += focus.x;
+    this.sun.position.z += focus.z;
+    this.sun.target.updateMatrixWorld();
+  }
+
+  // BEAUTY B2: exposure grading theo thời gian (ACES giữ nguyên):
+  // ngày 1,0 → hoàng hôn 1,05 (ấm nổi, không cháy) → đêm 0,95.
+  // main.js gán renderer.toneMappingExposure = daylight.exposure().
+  exposure() {
+    const base = THREE.MathUtils.lerp(1.0, 1.05, this._sunset);
+    return THREE.MathUtils.lerp(base, 0.95, this._night);
   }
 
   // Phase 2b: tối dần về đêm. Gọi SAU apply(sunset) mỗi frame — làm tối
@@ -150,7 +203,11 @@ export class Daylight {
     if (n > 0) {
       this.sun.intensity *= (1 - 0.85 * n);
       this.hemi.intensity *= (1 - 0.7 * n);
+      // BEAUTY B2: màu đất hemi về đêm lạnh + ánh trăng theo nightness.
+      // apply() chạy trước mỗi frame nên lerp này không cộng dồn.
+      this.hemi.groundColor.lerp(HEMI_GROUND_NIGHT, n);
     }
+    this.moon.intensity = 0.25 * n;
     this._updateSky();
   }
 }

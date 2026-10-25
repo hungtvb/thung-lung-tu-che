@@ -120,10 +120,28 @@ export class Player {
       const d = Math.hypot(c.x - qx, c.z - qz);
       if (d < c.r + 0.4) {
         const entry = Math.max(0, t * Math.sqrt(len2) - Math.sqrt(Math.max(0, (c.r + 0.4) * (c.r + 0.4) - d * d)));
-        dist = Math.min(dist, Math.max(1.2, entry - 0.2));
+        // BEAUTY B5: bỏ sàn cứng 1,2m — khi segment cắt collider, camera
+        // dừng ở entry − 0,2m KỂ CẢ khi nhỏ hơn sàn cũ (sàn tuyệt đối chỉ
+        // 0,5m để camera không ngồi lên đầu người chơi). Sàn cũ đẩy camera
+        // VÀO TRONG vật khi người chơi đứng sát vật đặc (vd cách tâm chuồng
+        // 7,21m < 6,4m + 1,2m) dù segment đã tính đúng điểm vào.
+        dist = Math.min(dist, Math.max(0.5, entry - 0.2));
       }
     }
-    this.camera.position.set(px + back.x * dist, 2.2, pz + back.z * dist);
+    const tx = px + back.x * dist, tz = pz + back.z * dist;
+    if (dt > 0) {
+      // BEAUTY B5: camera đi bộ trở về chậm kiểu Zelda (lerp 7/s) thay vì
+      // position.set tức thời — hết chắn không còn nhảy 1 frame về 4,5m.
+      // 7/s (không phải 8/s) để bước đầu lớn nhất ở 60fps < 0,5m theo
+      // tiêu chí plan (khe hở tối đa 4,0m × 7/60 ≈ 0,47m). dt = 0 (khởi
+      // tạo / đổi góc nhìn) thì snap như cũ.
+      const k = Math.min(1, dt * 7);
+      this.camera.position.x += (tx - this.camera.position.x) * k;
+      this.camera.position.y += (2.2 - this.camera.position.y) * k;
+      this.camera.position.z += (tz - this.camera.position.z) * k;
+    } else {
+      this.camera.position.set(tx, 2.2, tz);
+    }
     this.camera.lookAt(px + fwd.x * 3, 1.45 + fwd.y * 3, pz + fwd.z * 3);
   }
 

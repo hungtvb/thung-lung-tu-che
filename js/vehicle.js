@@ -407,7 +407,10 @@ export class Vehicle {
     // [sau-trai, TRUOC-trai, sau-phai, TRUOC-phai] (x=+1.55 la mui xe).
     if (this.tires) this.tires.forEach((t, i) => {
       t.rotation.z -= (this.speed * dt) / 0.55;
-      if (i === 1 || i === 3) t.rotation.y = this.steerSm * 0.45;
+      // BEAUTY B7.2: góc bánh trước HIỂN THỊ giảm dần theo tốc độ (kiểu
+      // Forza: bánh quay ít ở tốc độ cao) — CHỈ dòng visual này đổi,
+      // mọi giá trị vật lý (yaw rate, trượt, tốc độ) giữ nguyên tuyệt đối.
+      if (i === 1 || i === 3) t.rotation.y = this.steerSm * 0.45 * (1 - 0.4 * Math.min(1, spAbs / 12));
     });
     // Nay nhe theo toc do (mo rong rung cu, cat/tuyet hoi gap hon).
     const rough = (onSand || onSnow) ? 1.25 : 1;
@@ -427,8 +430,16 @@ export class Vehicle {
       let tt = len2 ? ((c.x - p.x) * segX + (c.z - p.z) * segZ) / len2 : 0;
       tt = Math.max(0, Math.min(1, tt));
       const cx = p.x + segX * tt, cz = p.z + segZ * tt;
-      if (Math.hypot(c.x - cx, c.z - cz) < c.r + 0.4) {
-        camDist = Math.min(camDist, Math.max(3, tt * 8.5 - 0.3));
+      const d = Math.hypot(c.x - cx, c.z - cz);
+      if (d < c.r + 0.4) {
+        // BEAUTY B5: như camera đi bộ — dùng entry (điểm vào collider)
+        // thay vì điểm gần nhất trừ 0,3m, và bỏ sàn cứng 3m: camera dừng
+        // ở entry − 0,2m, sàn tuyệt đối 0,5m. Cách cũ vẫn đẩy camera vào
+        // vật khi xe đỗ sát vật đặc (điểm gần nhất có thể nằm trong
+        // collider). Camera lái đã lerp mềm (dt×3,2) nên không cần thêm
+        // lerp trở về như camera đi bộ.
+        const entry = Math.max(0, tt * 8.5 - Math.sqrt(Math.max(0, (c.r + 0.4) * (c.r + 0.4) - d * d)));
+        camDist = Math.min(camDist, Math.max(0.5, entry - 0.2));
       }
     }
     const camTarget = p.clone().addScaledVector(back, camDist).add(new THREE.Vector3(0, 3.6, 0));

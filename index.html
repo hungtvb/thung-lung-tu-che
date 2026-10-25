@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Thung Lũng Tự Chế v4</title>
-<link rel="stylesheet" href="./css/fonts.css?v=6">
-<link rel="stylesheet" href="./css/style.css?v=6">
+<link rel="stylesheet" href="./css/fonts.css?v=7">
+<link rel="stylesheet" href="./css/style.css?v=7">
 <script type="importmap">
 {
   "imports": {
@@ -34,6 +34,7 @@
 
 <!-- HUD huong C: toi gian dam chim, an/hien theo nhip (hud.js quan ly) -->
 <div id="hud" class="hidden">
+  <div id="vignette-soft"></div>
   <div id="inv">
     <div class="inv-row"><img class="inv-ico" src="./assets/icons/go.png" alt="" width="27" height="27" onerror="this.style.visibility='hidden'"> Gỗ <b id="inv-wood">0</b></div>
     <div class="inv-row"><img class="inv-ico" src="./assets/icons/sat-vun.png" alt="" width="27" height="27" onerror="this.style.visibility='hidden'"> Sắt vụn <b id="inv-scrap">0</b></div>
@@ -128,7 +129,7 @@
     <div class="menu-bottom">
       <button id="btn-continue" class="menu-btn primary">Chơi tiếp</button>
       <button id="btn-newgame" class="menu-btn">Chơi mới</button>
-      <p class="menu-ver">Phiên bản v6</p>
+      <p class="menu-ver">Phiên bản v7</p>
     </div>
   </div>
 </div>
@@ -150,7 +151,7 @@
       <span id="fov-val">82</span>
     </div>
     <button id="btn-newgame2" class="menu-btn danger">Chơi mới (xoá tiến trình)</button>
-    <p class="menu-ver">Phiên bản v6</p>
+    <p class="menu-ver">Phiên bản v7</p>
   </div>
 </div>
 
@@ -186,6 +187,6 @@
   </div>
 </div>
 
-<script type="module" src="./js/main.js?v=6"></script>
+<script type="module" src="./js/main.js?v=7"></script>
 </body>
 </html>

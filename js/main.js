@@ -422,6 +422,9 @@ async function init() {
     // và trạng thái rào cổng (đóng = rào hiện, mở = rào ẩn).
     get cameraPos() { return [camera.position.x, camera.position.y, camera.position.z]; },
     get gateBarrierVisible() { return !gateOpenPrev; },
+    // TEST-ONLY (BEAUTY B1): cỡ shadow map mặt trời (2048 desktop /
+    // 1024 cảm ứng) để kiểm fallback mobile.
+    get shadowMapSize() { return daylight.sun.shadow.mapSize.x; },
     // TEST-ONLY: bật/tắt bỏ qua render (xem chú thích ở `skipRender`).
     setSkipRender(v) { skipRender = !!v; },
     get skipRender() { return skipRender; },
@@ -641,6 +644,11 @@ function tick() {
   daylight.skyDome.position.copy(camera.position);
 
   const focus = driving ? vehicle.pos : player.pos;
+  // BEAUTY B1: bóng đổ bám theo focus (người/xe) thay vì chết ở gốc tọa
+  // độ — city/boardwalk/village xa spawn mới có bóng thật. B2: exposure
+  // grading theo thời gian (ngày 1,0 → hoàng hôn 1,05 → đêm 0,95).
+  daylight.followFocus(focus);
+  renderer.toneMappingExposure = daylight.exposure();
   // VISUAL V5: update nhận sunset + nightness riêng (mây + đèn tự gộp).
   worldState.update(dt, t, sunset, nightness, focus);
   // V4 ambient: bed theo khu + de dem phu tren (de blip cu da bo, xem duoi).
