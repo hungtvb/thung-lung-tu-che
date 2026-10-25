@@ -260,7 +260,7 @@ async function init() {
   };
   ui.onPause = () => setPaused(true);
   ui.onResume = () => setPaused(false);
-  ui.onToggleSound = () => { sfx.setEnabled(!sfx.enabled); ui.setSoundLabel(sfx.enabled); bgm.setEnabled(sfx.enabled); doSave('sound'); };
+  ui.onToggleSound = () => { sfx.setEnabled(!sfx.enabled); ui.setSoundLabel(sfx.enabled); doSave('sound'); };
   ui.onFov = (v, commit) => { gameCam.setBaseFov(v); if (commit) doSave('fov'); };
   ui.onUiClick = () => sfx.ui_click();
   ui.onToggleView = () => {
@@ -341,7 +341,6 @@ async function init() {
     playTime = save.playTime || 0;
     sfx.setEnabled(save.soundOn !== false);
     ui.setSoundLabel(sfx.enabled);
-    bgm.setEnabled(sfx.enabled);
     if (typeof save.fov === 'number') { gameCam.setBaseFov(save.fov); ui.setFov(gameCam.baseFov); }
     ui.setInventory(collect.inventory);
     // V3 Wave 2: khôi phục vật phẩm khu + màu sơn đã mở + cờ xe.
