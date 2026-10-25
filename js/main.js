@@ -421,6 +421,10 @@ async function init() {
     // Phase 2b: hook test — vị trí camera (kiểm tra camera lái ở phía sau xe)
     // và trạng thái rào cổng (đóng = rào hiện, mở = rào ẩn).
     get cameraPos() { return [camera.position.x, camera.position.y, camera.position.z]; },
+    // TEST-ONLY (ROOF-RAISE v9): đặt trực tiếp camera cho ảnh kiểm tra
+    // (chụp khi paused — vòng lặp paused chỉ render, không cập nhật gameplay,
+    // nên camera giữ nguyên vị trí đã đặt). Không ảnh hưởng gameplay.
+    setCamera: (x, y, z, tx, ty, tz) => { camera.position.set(x, y, z); camera.lookAt(tx, ty, tz); },
     get gateBarrierVisible() { return !gateOpenPrev; },
     // TEST-ONLY (BEAUTY B1): cỡ shadow map mặt trời (2048 desktop /
     // 1024 cảm ứng) để kiểm fallback mobile.

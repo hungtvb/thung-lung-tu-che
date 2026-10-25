@@ -177,18 +177,21 @@ export class Vehicle {
       const cargo = this._addLocal('crate-01', { size: 0.95, mode: 'footprint', x: 1.15, y: 0.95, z: 0.55 });
       if (cargo) anim(cargo);
       // Mui xe: 4 cột mảnh + tấm vải sơn màu người chơi chọn (primitive — phụ kiện bolt-on)
+      // V9 ROOF-RAISE (Tony chọn nâng trần, 06:10 26/10): trần cũ y=2.05
+      // (đỉnh 2.085) thấp hơn đầu ngồi 2.347 + mũ 2.65 → nâng 0.65m để
+      // đỉnh trần 2.735, cao hơn mũ 0.085m; cột kéo dài theo cho khớp trần.
       const canopy = new THREE.Group();
-      const postGeo = new THREE.CylinderGeometry(0.045, 0.045, 1.05, 8);
+      const postGeo = new THREE.CylinderGeometry(0.045, 0.045, 1.70, 8);
       const postMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.8 });
       for (const [x, z] of [[-1.5, -0.95], [-1.5, 0.95], [0.1, -0.95], [0.1, 0.95]]) {
         const p = new THREE.Mesh(postGeo, postMat);
-        p.position.set(x, 1.5, z);
+        p.position.set(x, 1.825, z);
         p.castShadow = true;
         canopy.add(p);
       }
       this.canopyMat = new THREE.MeshStandardMaterial({ color: this.paint.color, roughness: 0.65, side: THREE.DoubleSide });
       const roof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.07, 2.25), this.canopyMat);
-      roof.position.set(-0.7, 2.05, 0);
+      roof.position.set(-0.7, 2.70, 0);
       roof.castShadow = true;
       canopy.add(roof);
       this.group.add(canopy);
@@ -211,7 +214,7 @@ export class Vehicle {
     if (!this.flagGroup) {
       const g = new THREE.Group();
       const poleMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.8 });
-      // Cột cao để cờ vượt lên trên mui sơn (mui ở y ~2.05) VÀ trên đầu
+      // Cột cao để cờ vượt lên trên mui sơn (mui ở y ~2.70 từ v9) VÀ trên đầu
       // nhân vật ngồi (đỉnh đầu ~2,65): camera lái thấp, cờ thấp hơn sẽ bị
       // nhân vật + thùng xe che gần hết (đã đo bằng ảnh crop).
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.6, 8), poleMat);
