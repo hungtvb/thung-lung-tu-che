@@ -1,13 +1,12 @@
-// character.js — Nhân vật chính V4 (pha 2c): Rifleman, Gobkit CC0.
-// Tony chot 20:14 24/10 (balo quan dung nau, thay Casual_Male).
-// File models/rifleman.glb (1 mesh, 13 xuong, 7 clip: Idle/Walk/Run/
-// Attack/Hit/Death/Special). Scale QUA GROUP CHA (khong scale armature:
-// scale cua armature bi animation key reset — xem REPORT nhan vat).
-// Chieu cao chuan hoa ve 1.7m bang Box3 tu the bind (do duoc ~0.137-0.143
-// don vi → he so ~12x, khop bao cao ~12.4).
-// Anh xa clip (gobkit khong co Walk_Carry/PickUp/SitDown rieng):
-//   Walk_Carry -> Walk, PickUp -> Special, SitDown (ngoi xe) -> Idle,
-//   chay nhanh -> Run that (khong tua nhanh Walk nhu V3 nua).
+// character.js — Nhân vật chính v8: Lữ khách Thung Lũng, nặn tay bằng
+// Blender theo brief + concept-01.png (Tony duyệt tạo hình 22:29 25/10,
+// lệnh "vẽ tới khi ra giống concept thì thôi").
+// File models/lu-khach-thung-lung.glb (1 mesh, 19 xương, 6 clip NATIVE:
+// Idle/Walk/Run/PickUp/Walk_Carry/SitDown — không map tạm như Rifleman nữa).
+// Scale QUA GROUP CHA (khong scale armature: scale cua armature bi
+// animation key reset). Chieu cao chuan hoa ve 1.7m bang Box3 tu the bind
+// (model đã đúng 1.7m thật nên hệ số ~1.0, thay cho ~12.4 của Rifleman).
+// Clip native, SitDown kiêm tư thế ngồi lái (brief cho phép).
 import * as THREE from 'three';
 
 const TARGET_HEIGHT = 1.7;
@@ -16,11 +15,11 @@ const TARGET_HEIGHT = 1.7;
 // (Kiem chung bang anh chup goc thu ba o pha 2c: thay balo tu sau la dung.)
 const FACE_OFFSET = Math.PI;
 const SEAT_LOCAL = new THREE.Vector3(-0.9, 0.95, 0); // ghế xe, trùng bench-01 của vehicle.js
-const PICK_DURATION = 1.1; // Special ~1.1s (tuong duong PickUp cu 31 frame @30fps)
+const PICK_DURATION = 1.1; // PickUp native đo lại 0.000→1.100s trong GLB
 const CARRY_DURATION = 5;  // ôm vật liệu vài giây sau khi nhặt
 const CLIP_MAP = {
   Idle: 'Idle', Walk: 'Walk', Run: 'Run',
-  Walk_Carry: 'Walk', PickUp: 'Special', SitDown: 'Idle',
+  Walk_Carry: 'Walk_Carry', PickUp: 'PickUp', SitDown: 'SitDown',
 };
 
 export class Character {
@@ -60,7 +59,7 @@ export class Character {
 
   async load() {
     try {
-      const gltf = await this.loader.loadAsync('./models/rifleman.glb');
+      const gltf = await this.loader.loadAsync('./models/lu-khach-thung-lung.glb');
       const model = gltf.scene;
       // Chuẩn hoá chiều cao về 1,7m theo Box3 tư thế bind.
       model.updateMatrixWorld(true);
@@ -86,11 +85,11 @@ export class Character {
       this._play('Idle', true);
     } catch (e) {
       this.loadError = e;
-      console.warn('[character] Không nạp được rifleman.glb — chơi tiếp góc thứ nhất.', e?.message || e);
+      console.warn('[character] Không nạp được lu-khach-thung-lung.glb — chơi tiếp góc thứ nhất.', e?.message || e);
     }
   }
 
-  // Gọi khi nhặt đồ: Special rồi ôm vật liệu một lúc khi di chuyển.
+  // Gọi khi nhặt đồ: PickUp rồi ôm vật liệu một lúc khi di chuyển.
   notePickup() {
     this.pickUntil = this.time + PICK_DURATION;
     this.carryUntil = this.time + CARRY_DURATION;
@@ -161,7 +160,7 @@ export class Character {
   }
 
   // V4: sprinting -> clip Run that (gobkit co Run), khong tua Walk 1.5x nua.
-  // Special/Idle luon toc do thuong.
+  // PickUp/Idle luon toc do thuong.
   // PHYSICS: xoay muot theo huong di chuyen that (moveX/moveZ tu player),
   // toc do animation khop toc do di chuyen that (chan buoc khop nhip buoc
   // chan o main — buoc chan tinh theo quang duong, khong theo gio).
