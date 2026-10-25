@@ -20,6 +20,9 @@ export class Player {
     this.runHeld = false;
     this.sprinting = false;
     this.effSpeed = this.speed;
+    // PHYSICS: van toc lam muot + huong di chuyen that (cho nhan vat xoay muot).
+    this.vx = 0; this.vz = 0;
+    this.moveDirX = 0; this.moveDirZ = 0;
     this.keys = {};
     this.locked = false;
     this.enabled = true;
@@ -125,7 +128,7 @@ export class Player {
   }
 
   update(dt) {
-    if (!this.enabled) { this.sprinting = false; this.effSpeed = this.speed; return; }
+    if (!this.enabled) { this.sprinting = false; this.vx = 0; this.vz = 0; this.effSpeed = 0; this._moving = false; return; }
     let f = 0, r = 0;
     if (this.keys['KeyW'] || this.keys['ArrowUp']) f += 1;
     if (this.keys['KeyS'] || this.keys['ArrowDown']) f -= 1;
@@ -135,30 +138,59 @@ export class Player {
       r += this.joy.x; f += -this.joy.y;
     }
     const len = Math.hypot(f, r);
-    this._moving = len > 0.1;
+    const inputMoving = len > 0.1;
     // Chạy nhanh chỉ khi đang di chuyển (giữ Shift mà đứng yên thì không
     // tính) và không tốn stamina — đúng chất chill của game.
-    this.sprinting = this._moving && (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.runHeld);
-    this.effSpeed = this.speed * (this.sprinting ? 1.6 : 1);
-    if (this._moving) {
+    this.sprinting = inputMoving && (this.keys['ShiftLeft'] || this.keys['ShiftRight'] || this.runHeld);
+    const targetSpeed = this.speed * (this.sprinting ? 1.6 : 1);
+    let tvx = 0, tvz = 0;
+    if (inputMoving) {
       f /= Math.max(1, len); r /= Math.max(1, len);
       const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
-      const vx = (-sin * f + cos * r) * this.effSpeed;
-      const vz = (-cos * f - sin * r) * this.effSpeed;
-      this.pos.x += vx * dt;
-      this.pos.z += vz * dt;
+      tvx = (-sin * f + cos * r) * targetSpeed;
+      tvz = (-cos * f - sin * r) * targetSpeed;
+    }
+    // PHYSICS: da ngan — van toc duoi theo van toc muc tieu (tau ~0.125s),
+    // dung khong khung. Giu nguyen toc do toi da 5.2 / chay nhanh 8.32.
+    const k = Math.min(1, dt * 8);
+    this.vx += (tvx - this.vx) * k;
+    this.vz += (tvz - this.vz) * k;
+    const spd = Math.hypot(this.vx, this.vz);
+    this.effSpeed = spd;
+    // _moving = dang co input HOAC dang truot theo da (de animation + tieng
+    // buoc chan khong ngat dot ngot khi vua nha phim).
+    this._moving = inputMoving || spd > 0.5;
+    if (spd > 0.5) {
+      this.moveDirX = this.vx / spd;
+      this.moveDirZ = this.vz / spd;
       this.bobT += dt;
     }
-    // Va chạm vòng tròn với công trình/cây/prop + biên thế giới
-    for (const c of this.colliders) {
-      const dx = this.pos.x - c.x, dz = this.pos.z - c.z;
-      const d2 = dx * dx + dz * dz, min = c.r + 0.45;
-      if (d2 < min * min && d2 > 1e-6) {
-        const d = Math.sqrt(d2);
-        this.pos.x = c.x + (dx / d) * min;
-        this.pos.z = c.z + (dz / d) * min;
+    // PHYSICS: truot doc tuong theo tung truc (nhu xe), thay day ra cung:
+    // truc nao tien gan collider hon thi giu nguyen, truc kia van di — di
+    // doc tuong khong dinh/khung. Luat "mem" nay cung cho thoat khi lo
+    // dung chong collider (di ra xa luon duoc phep) — khong ket o spawn.
+    const R = 0.45;
+    const blocked = (nx, nz, ox, oz) => {
+      for (const c of this.colliders) {
+        const dNew = Math.hypot(nx - c.x, nz - c.z);
+        if (dNew >= c.r + R) continue;
+        const dOld = Math.hypot(ox - c.x, oz - c.z);
+        // PHYSICS (fix ket trong collider): neu nguoi choi DA o trong
+        // collider (do spawn/teleport chong lan), cho phep buoc thoat theo
+        // moi huong — neu khong, buoc di ve phia lam giam khoang cach
+        // toi tam (du chi tam thoi, vi di ngang qua duong tam) se bi
+        // chan mai mai va nguoi choi ket cung tai cho. Ngoai le duy nhat:
+        // xe do cua minh (solidInside) van giu luat mem de xe luon dac
+        // ke ca khi xuong xe ngay sat xe (2.2m < bien 2.65m).
+        if (dOld < c.r + R && !c.solidInside) continue;
+        if (dNew < dOld) return true;
       }
-    }
+      return false;
+    };
+    const nx = this.pos.x + this.vx * dt;
+    if (!blocked(nx, this.pos.z, this.pos.x, this.pos.z)) this.pos.x = nx;
+    const nz = this.pos.z + this.vz * dt;
+    if (!blocked(this.pos.x, nz, this.pos.x, this.pos.z)) this.pos.z = nz;
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, -WORLD.bound, WORLD.bound);
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -WORLD.bound, WORLD.bound);
     // Phase 2b: biển chặn hẳn — tâm người không qua 489.5 (thân 0.45 +

@@ -80,7 +80,14 @@ let gateToastArmed = true;
 // ở tốc độ JS thay vì bị kẹt ở 0.4 FPS trên SwiftShader. Mặc định false —
 // người chơi không bao giờ chạm tới (chỉ __TL_DEBUG__.setSkipRender bật).
 let skipRender = false;
-let stepDist = 0, fireTimer = 0, brakeTimer = 0;
+let stepDist = 0, fireTimer = 0, brakeTimer = 0, thudTimer = 0;
+// PHYSICS: xe do cua nguoi choi — khi khong lai, xe la vat can chan that
+// (r 2.2, cung ban kinh nhu khi lai) de khong di xuyen xe cua minh. Khi
+// dang lai thi r = 0 (nguoi choi dang ngoi tren xe, khong tu chan minh).
+// Doi tuong nay song trong mang collider chung, main cap nhat moi tick.
+// solidInside: xe do van dac ngay ca khi nguoi choi dang dung trong
+// bien collider cua no (xuong xe o 2.2m < bien 2.65m) — xem player.js.
+const carCollider = { x: 0, z: 0, r: 0, solidInside: true };
 let lastTreasureKey = null; // để quest-complete không toast đè toast treasure vừa nhặt
 const lastSavePos = new THREE.Vector3(1e9, 0, 1e9);
 const clock = new THREE.Clock();
@@ -254,6 +261,8 @@ async function init() {
     doSave('collect');
   };
   vehicle = new Vehicle(scene, masters, worldState.colliders);
+  // PHYSICS: dang ky collider xe do vao mang chung (main cap nhat moi tick).
+  worldState.colliders.push(carCollider);
   vehicle.setPaint(ui.selPaint);
   ui.onPaint = (p) => vehicle.setPaint(p);
   ui.onBuild = () => tryBuild();
@@ -406,6 +415,9 @@ async function init() {
     get nightness() { return nightness; },
     get season() { return season; },
     get gateOpen() { return gateOpenPrev; },
+    // TEST-ONLY (PHYSICS-FIX S4): toa do buildPad de kiem tra khoang ho
+    // voi collider chuong sau khi doi pad.
+    buildPad: () => [WORLD.buildPad.x, WORLD.buildPad.z],
     // Phase 2b: hook test — vị trí camera (kiểm tra camera lái ở phía sau xe)
     // và trạng thái rào cổng (đóng = rào hiện, mở = rào ẩn).
     get cameraPos() { return [camera.position.x, camera.position.y, camera.position.z]; },
@@ -651,6 +663,24 @@ function tick() {
   vehicle.steerJoy = (driving && player.joy) ? (player.joy.x || 0) : 0;
   vehicle.update(dt, camera, t, sunset, nightness); // Phase 2c L1: den xe theo dem that
   if (!driving) player.update(dt);
+  // PHYSICS: FOV noi nhe theo toc do xe (toi da +6) + tieng "cup" khi
+  // cham tuong (throttle 0.35s) + cap nhat collider xe do.
+  gameCam.setSpeedBoost(driving ? Math.abs(vehicle.speed) * 0.5 : 0);
+  // Throttle tieng "cup": giam moi tick, chi phat khi da het 0.35s.
+  thudTimer -= dt;
+  if (vehicle.wallTouched) {
+    vehicle.wallTouched = false;
+    if (thudTimer <= 0) { thudTimer = 0.35; sfx.thud(); }
+  }
+  // Xe do: chi chan khi dang do (khong lai + da co khung xe). Khi dang lai
+  // hoac chua lap xe thi "cat" collider ra xa (1e6) thay vi de r=0 tai cho
+  // — r=0 tai tam xe se khien camera lai keo ve 3m (doan camera bat dau
+  // ngay tam xe, cach collider 0 < 0.4).
+  if (!driving && vehicle.stage >= 1) {
+    carCollider.x = vehicle.pos.x; carCollider.z = vehicle.pos.z; carCollider.r = 2.2;
+  } else {
+    carCollider.x = 1e6; carCollider.z = 1e6; carCollider.r = 0;
+  }
   // Phase 2b: tiến độ nhiệm vụ (bước đi qua/lái qua/lửa đêm) + trạng thái cổng.
   objectives.updateQuestProgress(focus, driving, isNight);
   const go = objectives.gateOpen(discovered);
@@ -659,8 +689,10 @@ function tick() {
     if (worldState.gateVisual) worldState.gateVisual.setOpen(go);
   }
   // Phase 2b: juice âm thanh theo nhịp (throttle ở main, blip ở sfx.js).
+  // PHYSICS: nhip buoc chan theo quang duong THAT (effSpeed lam muot) —
+  // dung toc do co dinh 5.2/8.32 cu se lech nhip khi vua khoi dong/dung.
   if (!driving && player._moving) {
-    stepDist += (player.sprinting ? 8.32 : 5.2) * dt;
+    stepDist += player.effSpeed * dt;
     if (stepDist > 2.4) { stepDist = 0; sfx.footstep(); }
   } else stepDist = 0;
   // V4 ambient: de dem gio la bed loop amb-crickets (gain theo nightness
@@ -680,8 +712,12 @@ function tick() {
   // V3 Wave 1: nhân vật theo người chơi (đi bộ) hoặc ngồi trên xe (lái).
   // V3 Wave 3: truyền sprinting để Walk/Walk_Carry phát nhanh 1,5× khi chạy.
   if (character) {
-    if (driving) character.update(dt, { driving: true });
-    else character.update(dt, { pos: player.pos, yaw: player.yaw, moving: !!player._moving, driving: false, sprinting: !!player.sprinting });
+    if (driving) character.update(dt, { driving: true, lean: vehicle.steerSm });
+    else character.update(dt, {
+      pos: player.pos, yaw: player.yaw, moving: !!player._moving, driving: false,
+      sprinting: !!player.sprinting, moveX: player.moveDirX, moveZ: player.moveDirZ,
+      speed: player.effSpeed,
+    });
   }
 
   // HUD huong C: dang di chuyen/lai xe thi giu giao dien thuc (hud.js tu dem 4s)

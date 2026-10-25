@@ -57,6 +57,17 @@ export const NODE_DEFS = [
 
 export const BACKPACK_CAP = 12; // Phase 2b: balo tối đa 12 đơn vị (mọi loại cộng lại)
 
+// PHYSICS (audit va cham 25/10): nut tai nguyen truoc day chi co 3 loai co
+// collider (xac xe, pallet gach, da ngoai dong) — con lai (dong go, cot
+// thep, dong lop, thung phuy, thung tao, luong hoa, ruong) di xuyen duoc.
+// Cho collider mac dinh theo slug (nho hon ban kinh nhat 2.2m nen khong
+// can viec nhat); node da nhat thi _removeCollider go nhu cu.
+const NODE_COLLIDER = {
+  'log-pile': 1.0, 'driftwood-snag': 1.0, 'rebar-stack': 1.0,
+  'wasteland-tire-stack': 1.0, 'barrel': 0.6, 'apple-crate': 0.6,
+  'crate-01': 0.6, 'flower-bed': 0.8, 'dun-treasure-chest': 0.6,
+};
+
 export class CollectSystem {
   constructor(scene, masters, colliders) {
     this.inventory = { wood: 0, scrap: 0, tire: 0, apple: 0 };
@@ -76,8 +87,11 @@ export class CollectSystem {
       ring.position.set(def.x, 0.06, def.z);
       scene.add(ring);
       if (group) scene.add(group);
-      if (def.collider && colliders) colliders.push({ x: def.x, z: def.z, r: def.collider });
-      this.nodes.push({ ...def, index: _idx++, group, ring, taken: false, phase: Math.random() * Math.PI * 2 });
+      // Collider hieu dung = collider tay (neu co) neu khong lay mac dinh
+      // theo slug — ghi lai vao node de _removeCollider go dung khi nhat.
+      const cr = def.collider ?? NODE_COLLIDER[def.slug] ?? 0;
+      if (cr && colliders) colliders.push({ x: def.x, z: def.z, r: cr });
+      this.nodes.push({ ...def, collider: cr, index: _idx++, group, ring, taken: false, phase: Math.random() * Math.PI * 2 });
     }
   }
 

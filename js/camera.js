@@ -21,14 +21,24 @@ export function effectiveFov(base, aspect) {
 export class GameCamera {
   constructor(startPos) {
     this.baseFov = FOV_DEFAULT;
+    this.speedBoost = 0; // PHYSICS: FOV noi nhe theo toc do xe (main dat moi tick)
     this.camera = new THREE.PerspectiveCamera(
       effectiveFov(this.baseFov, window.innerWidth / window.innerHeight),
       window.innerWidth / window.innerHeight, CAM_NEAR, CAM_FAR);
     this.camera.position.set(startPos.x, EYE_HEIGHT, startPos.z);
   }
 
+  // PHYSICS: dat do noi FOV theo toc do (do, toi da +6) — applyFov giu
+  // nguyen luat portrait (aspect doc van tang FOV doc, kep 100 nhu cu).
+  setSpeedBoost(v) {
+    const b = THREE.MathUtils.clamp(v, 0, 6);
+    if (Math.abs(b - this.speedBoost) < 0.05) return;
+    this.speedBoost = b;
+    this.applyFov();
+  }
+
   applyFov() {
-    this.camera.fov = effectiveFov(this.baseFov, window.innerWidth / window.innerHeight);
+    this.camera.fov = effectiveFov(this.baseFov + this.speedBoost, window.innerWidth / window.innerHeight);
     this.camera.updateProjectionMatrix();
   }
 

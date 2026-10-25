@@ -79,6 +79,9 @@ export class Sfx {
 
   // ---- Hook khong co file duyet: giu blip cu ----
   brake() { this.blip(300, 0.18, 'sawtooth'); }
+  // PHYSICS: tieng "cup" nhe khi cham tuong (blip tram, ngan — khong co
+  // file duyet rieng, theo dung tien le hook khong file o sfx.js).
+  thud() { this.blip(120, 0.12, 'sine'); }
   lantern() { this.blip(980, 0.2, 'sine'); this.blip(1470, 0.3, 'sine', 0.12); }
   viewpoint() { this.blip(587, 0.2, 'sine'); this.blip(880, 0.3, 'sine', 0.15); }
   cricket() { this.blip(4200, 0.05, 'sine'); }

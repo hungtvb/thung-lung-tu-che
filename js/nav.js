@@ -1,6 +1,7 @@
 // nav.js — Chi dan duong di V2: compass + waypoint 3D + mui ten mep + minimap.
 // Nhe: waypoint la 1 cot sang + 1 vong, minimap canvas 2D cap nhat ~10fps.
 import * as THREE from 'three';
+import { WORLD } from './world.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -224,7 +225,7 @@ export class NavGuide {
   //    nhin la doc ra vi tri tuong doi that cua 13 khu, vanh dai va dai lo.
   // Duong phase 2a: vanh dai noi tam 11 khu + 5 nhanh tu farm + ven bien
   // qua cong (0,485), vong duong Farm chu nhat (-48,-40)-(48,40). Ho
-  // (58,54), gara buildPad (-58,8) cham do, cong nam (0,485). Nhan chi
+  // (58,54), gara buildPad (WORLD.buildPad, hien -55,8) cham do, cong nam (0,485). Nhan chi
   // hien cho khu dang o + khu chua muc tieu (het roi/cat nhu ban truoc).
   _drawMinimap(focusPos, bearing, distToTarget) {
     const c = this.mctx; if (!c || !this.minimap) return;
@@ -297,7 +298,9 @@ export class NavGuide {
         c.beginPath(); c.arc(hx, hy, Math.max(2.4, 8 * scale), 0, Math.PI * 2); c.fill();
         c.strokeStyle = 'rgba(255,255,255,0.5)'; c.stroke();
       }
-      const [gx, gy] = w2m(-58, 8);
+      // S4 FIX: dung WORLD.buildPad thay vi hardcode (-58,8) — pad doi
+      // sang (-55,8), cham do minimap phai theo pad that.
+      const [gx, gy] = w2m(WORLD.buildPad.x, WORLD.buildPad.z);
       if (inView(gx, gy)) {
         c.fillStyle = '#e5483f';
         c.beginPath(); c.arc(gx, gy, wide ? 2.6 : 3.4, 0, Math.PI * 2); c.fill();

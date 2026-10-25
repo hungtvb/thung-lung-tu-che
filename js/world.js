@@ -12,7 +12,12 @@ export const WORLD = {
   size: 1200,
   bound: 560,
   roadX: 48, roadZ: 40, tile: 8,           // vòng đường đất riêng của Farm Valley
-  buildPad: new THREE.Vector3(-58, 0, 8),
+  // S4 FIX: pad cu (-58,8) cach tam chuong (-64,12) 7.21m < 6.4+2.2=8.6m
+  // nen xe do CHONG bien chuong 1.4m ngay tu dau — duong vao trang thai
+  // "trong collider" duy nhat o gameplay thuong. Doi 3m ve dong: cach
+  // chuong 9.85m > 8.6m, xe do thoat han bien chuong, van doc la do canh
+  // chuong (xem anh f-buildpad.png).
+  buildPad: new THREE.Vector3(-55, 0, 8),
   gatePos: new THREE.Vector3(0, 0, 485), // Phase 2a: cổng finale dời ra dải cát phía nam (cũ 0,40 nằm giữa farm)
   // Spawn mới (beauty pass): đứng giữa thung lũng nhìn về phía tây — chuồng đỏ
   // là tiêu điểm giữa khung, nhà nông trại lệch trái, đường vòng cắt ngang,
@@ -191,13 +196,13 @@ export const PLACEMENTS = [
   // Tiền cảnh spawn 5–15m: cuộn rơm + thùng gỗ/phuy ven lối mòn
   { slug: 'hay-bale', x: -6, z: 14, size: 1.6, mode: 'footprint', collider: 0.8 },
   { slug: 'hay-bale', x: -10.5, z: 15.8, size: 1.5, mode: 'footprint', collider: 0.8 },
-  { slug: 'crate-01', x: -24, z: 13.2, size: 0.9, mode: 'footprint' },
-  { slug: 'barrel', x: -23.1, z: 11.3, size: 1.0, mode: 'height' },
+  { slug: 'crate-01', x: -24, z: 13.2, size: 0.9, mode: 'footprint', collider: 0.6 },
+  { slug: 'barrel', x: -23.1, z: 11.3, size: 1.0, mode: 'height', collider: 0.6 },
   // Sân gara quanh pad: rơm, thùng, xe cút kít, bụi cây — hết cảnh pad trơ giữa cỏ
   { slug: 'hay-bale', x: -58, z: -10, size: 1.6, mode: 'footprint', collider: 0.8 },
-  { slug: 'crate-01', x: -57, z: 14.5, size: 0.95, mode: 'footprint' },
-  { slug: 'barrel-01', x: -64, z: 22, size: 1.0, mode: 'height' },
-  { slug: 'autumn-wheelbarrow', x: -60, z: 20, rotY: -0.6, size: 1.35, mode: 'footprint' },
+  { slug: 'crate-01', x: -57, z: 14.5, size: 0.95, mode: 'footprint', collider: 0.6 },
+  { slug: 'barrel-01', x: -64, z: 22, size: 1.0, mode: 'height', collider: 0.6 },
+  { slug: 'autumn-wheelbarrow', x: -60, z: 20, rotY: -0.6, size: 1.35, mode: 'footprint', collider: 0.6 },
   { slug: 'bush-round-01', x: -58, z: -14, size: 1.35, mode: 'footprint', collider: 0.7 },
   // Luống hoa trước mặt nhà nông trại
   { slug: 'flower-bed', x: -57, z: 40, rotY: 0.8, size: 3, mode: 'footprint' },
@@ -213,7 +218,10 @@ export function fencePlacements() {
   // rào thành từng "fin" vuông góc với hàng. Chuẩn hoá theo CHIỀU CAO 1.18m
   // (bản cũ footprint 4.6m thổi rào cao thành 2.62m), bước = dài đoạn 2.06m.
   const list = [];
-  const F = { size: 1.18, mode: 'height' };
+  // S2 FIX: moi doan rao co collider 0.8 (khop luat WALL_RE 'fence') — truoc
+  // day rao farm khong co collider nen di xuyen duoc het, trong khi rao cac
+  // khu khac lai chan (mau thuan, ung vien so 1 cho phan nan cua Tony).
+  const F = { size: 1.18, mode: 'height', collider: 0.8 };
   const step = 2.02;
   for (let x = -22; x <= 24; x += step) list.push({ slug: 'picket-fence', x, z: 48.5, rotY: 0, ...F });
   for (let x = 12; x <= 28; x += step) list.push({ slug: 'picket-fence', x, z: -30, rotY: 0, ...F });
@@ -222,7 +230,13 @@ export function fencePlacements() {
   for (let x = -18; x <= -2; x += step) list.push({ slug: 'picket-fence', x, z: 19.5, rotY: 0, ...F });
   // Rào sau sân gara — đóng khung phía nam của pad chuồng đỏ
   for (let x = -70; x <= -56; x += step) list.push({ slug: 'picket-fence', x, z: 16, rotY: 0, ...F });
-  return list;
+  // S2 (tiep): nhanh duong farm→boardwalk (0,0)→(120,455) cat ngang hang rao
+  // z=48.5 tai x≈12.8 — neu giu doan rao o do thi xe di duong se bi chan.
+  // Bo HAN cac doan trong 4m cua tim duong (khong ve + khong collider):
+  // hang rao co khoang ho that tai cho duong di qua, doc dung nhu cong rao.
+  const spokeLen = Math.hypot(120, 455);
+  const distToSpoke = (x, z) => Math.abs(x * 455 - z * 120) / spokeLen;
+  return list.filter((c) => distToSpoke(c.x, c.z) >= 4);
 }
 
 export const GAP_PLACEMENTS = [
@@ -391,23 +405,62 @@ export function distToRoad(x, z) {
 // Thứ tự quan trọng: vật không chặn → cửa/vòm → tường nội thất →
 // từng nhóm theo slug. Farm và gap giữ collider tay, không qua đây.
 const NO_COLLIDE_SUBSTR = ['tile', 'road', 'street', 'sidewalk', 'deck', 'platform', 'track', 'floor', 'rug', 'carpet', 'puddle', 'pool', 'canal', 'river', 'shore', 'grass', 'tuft', 'weed', 'scatter', 'reed', 'flower', 'moss', 'ground', 'dirt', 'path', 'snow', 'sand', 'rocky'];
-const HOUSE_RE = /(house|building|store|shop|tower|shed|station|barn|hut|cottage|villa|apartment|office|hotel|condo|bungalow|dwelling|forge|smithy|boathouse|depot|church|chapel|temple|shrine|school|market|library|factory|warehouse|mill|workshop|stable|inn|tavern|bakery|castle|fort|keep|manor|lodge)/;
-const WALL_RE = /(fence|palisade|pillar|column|stela|monument|barrier|railing|hedge)/;
+const HOUSE_RE = /(house|building|store|shop|tower|shed|station|barn|hut|cottage|villa|apartment|office|hotel|condo|bungalow|dwelling|forge|smithy|boathouse|depot|church|chapel|temple|shrine|school|market|library|factory|warehouse|mill|workshop|stable|tavern|bakery|castle|fort|keep|manor|lodge|garage|hall|signal-box|habitat-module|lab-module)/;
+const WALL_RE = /(fence|palisade|pillar|column|stela|monument|barrier|barricade|buffer|railing|hedge)/;
 const TREE_RE = /(tree|palm|conifer|oak|pine|maple|birch|cypress|willow|mangrove|baobab|spruce|fir|cedar|elm|ash|poplar)/;
-const ROCK_RE = /(boulder|rock|statue|monolith|iceberg|ridge|menhir|obelisk|totem)/;
-const VEHICLE_RE = /(wagon|coach|locomotive|tender|van|cart|boat|ship|carriage|chariot|sled|sleigh)/;
+const ROCK_RE = /(boulder|rock|statue|monolith|iceberg|ridge|menhir|obelisk|totem|growler|capital|chunks)/;
+const VEHICLE_RE = /(wagon|coach|locomotive|tender|van|cart|boat|ship|carriage|chariot|sled|sleigh|truck|sedan|taxi|convertible|excavator|tractor|bulldozer|forklift|pirogue|canoe|kayak|mixer|drill-rig)/;
+// PHYSICS (audit va cham 25/10): noi that cung chan — ban/ghe/tu/ke/giuong
+// trong cac phong city/paris/grocery truoc day di xuyen duoc het (chi co
+// bench/table duoc chan). Pattern 'bed'/'tub' dung bien (-|$) de khong keo
+// theo 'bedroom-pendant-light' (den treo) hay 'tube'.
+// Chu y substring trap (audit 25/10): 'street' CHUA 'tree' (s-t-r-e-e-t) nen
+// luat cay phai tru 'street' — neu khong duong pho city se bi chan het!
+// Tuong tu: 'wheelchair' chua 'chair', 'farm-stand-sign' chua 'stand',
+// 'dun-standing-brazier' chua 'stand', 'desk-mat'/'desk-plant' chua 'desk'
+// — cac pattern duoi dung bien/lookahead de khong keo theo cac truong
+// hop do (wheelchair/brazier co luat prop rieng, sign/mat/plant thi 0).
+const FURNITURE_RE = /(desk(-(?!mat|plant)|$)|armchair|bookshelf|bookcase|shelving|dresser|sideboard|cabinet|wardrobe|sofa|couch|nightstand|ottoman|footstool|shelf|gondola|(?<!sign-)checkout|vanity|media-unit|bedding|(^|-)chair(-|$)|(^|-)bed(-|$)|(^|-)tub(-|$))/;
+const PROP_RE = /(crate|barrel|mailbox|planter|trough|chest|coffer|pallet|drum|container|tank|bin|hay|wheelbarrow|trolley|mower|milestone|hearth|brazier|wheelchair|(^|-)rack(-|$))/;
 export function colliderFor(it) {
   const slug = it.slug || '';
   if (it.layer === 'sky' || it.layer === 'flat') return 0;
+  // PHYSICS (audit): ngoai le phai xet TRUOC luat substr — neu khong se bi
+  // nuot mat: cay duong pho (chua 'street'), xe tuyet (chua 'snow'), cot
+  // den duong (chua 'street'/'lamp'), chau cay (chua 'flower'), ramp xe
+  // (chua 'van' trong 'van-wav-ramp-01' — ramp la mat di duoc, phai 0).
+  if (slug.includes('street-tree')) return 0.7;
+  if (slug.includes('tree') && !slug.includes('street')) return 0.7;
+  if (slug.includes('planter') && !slug.includes('platform')) return 0.6;
+  if (slug.includes('snowmobile') || slug.includes('snowplough')) return it.size * 0.38;
+  if (slug.includes('streetlamp') || slug.includes('street-lamp') || slug.includes('streetlight')
+    || slug.includes('lamp-post') || slug.includes('traffic-light') || slug.includes('floodlight-pole')) return 0.5;
+  if (slug.includes('ramp')) return 0;
   for (const s of NO_COLLIDE_SUBSTR) if (slug.includes(s)) return 0;
   if (slug.includes('lantern') || slug.includes('lamp') || slug.includes('torch')) return 0;
+  // portaloo la hop kin (khong phai cong) — phai chan, xet truoc luat door.
+  if (slug.includes('portaloo')) return 0.9;
+  // Tony 25/10 (quyet chinh thuc): cua gan TRONG TUONG thi CHAN 0.9 nhu
+  // cac manh tuong khac — chung doc nhu canh cua dac, khong phai loi di
+  // mo. Da kiem tra truoc khi chan: khong co quest/kho bau/node nao nam
+  // sau 4 cua nay (gan nhat: node dun-treasure-chest cach dun-heavy-door
+  // 19.2m, toi duoc tu hanh lang qua cau thang, khong qua cua; kho bau
+  // dungeon (370,-365) toi duoc tu phia nam khong qua hanh lang; kho bau
+  // paris (410,-140) cach cua >90m). gs-wall-entrance GIU XUYEN theo
+  // lenh (quyet bang mat sau, khong phai dot nay); cac loi vao lon
+  // (metro/tomb/tunnel/subway) GIU XUYEN, khong dung toi.
+  if (slug === 'bedroom-wall-door' || slug === 'dun-cell-bar-door' || slug === 'dun-heavy-door' || slug === 'blast-door') return 0.9;
   if (slug.includes('door') || slug.includes('arch') || slug.includes('entrance') || slug.includes('opening') || slug.includes('gateway') || slug.includes('portal')) return 0;
   // Tường nội thất dungeon/paris/grocery (slug wall, size 3): chặn nhẹ 0.9
   // — đủ để không đi xuyên tường hầm, không quá dày nuốt lối đi.
   if (slug.includes('wall')) return 0.9;
+  if (FURNITURE_RE.test(slug)) return 0.9;
   if (HOUSE_RE.test(slug)) return it.size * 0.38;
   if (WALL_RE.test(slug)) return Math.max(0.8, it.size * 0.30);
   if (TREE_RE.test(slug)) return 0.7;
+  // M2 FIX: cau/cau thang la cong trinh DI LEN duoc — 'bridge' chua 'ridge'
+  // nen ROCK_RE nuot mat (footbridge-stairs bi chan 3.85m oan). Xet truoc ROCK.
+  if (slug.includes('bridge')) return 0;
   if (ROCK_RE.test(slug)) return Math.max(0.8, it.size * 0.35);
   if (VEHICLE_RE.test(slug)) return it.size * 0.38;
   // Phase 2c (review L4): nhom xe thieu 'car' — paris-car-01 va
@@ -415,8 +468,13 @@ export function colliderFor(it) {
   // di xuyen duoc. Pattern hep (^|-)car- chi khop dung 2 slug xe do,
   // KHONG keo theo scarecrow / card-catalogue / carrel (khong chua '-car-').
   if (/(^|-)car-/.test(slug)) return it.size * 0.38;
-  if (/(bench|table|stall|counter|kiosk|booth)/.test(slug)) return 0.9;
-  if (/(crate|barrel|planter|trough|chest|coffer)/.test(slug)) return 0.6;
+  if (/(bench|table|stall|(^|-)stand(-(?!sign)|$)|counter|kiosk|booth)/.test(slug)) return 0.9;
+  if (PROP_RE.test(slug)) return 0.6;
+  // Dong vat tinh (khong di chuyen nhu ga/bo farm): lac da, cao hon 0.9.
+  if (/(camel|alligator|crocodile)/.test(slug)) return Math.max(0.9, it.size * 0.35);
+  // Coc/bien bao/cot tin hieu doc lap (khong phai bien gan tuong) + cot
+  // rong ro (basketball-hoop: cot + bang ro, chan nhe o chan cot).
+  if (/(signal|post|hoop)/.test(slug)) return 0.4;
   if (it.size >= 5.5) return it.size * 0.35;
   return 0;
 }
@@ -593,7 +651,7 @@ export async function buildWorld(scene, loader) {
   };
   PLACEMENTS.forEach((c) => addTo(farm, c, state.colliders));
   roadPlacements().forEach((c) => addTo(farm, c, null));
-  fencePlacements().forEach((c) => addTo(farm, c, null));
+  fencePlacements().forEach((c) => addTo(farm, c, state.colliders));
 
   // ---- Phase 2a: lớp gap (83 item, luôn nạp như farm) ----
   // Cây ven đường, điểm dừng chân, điểm ngắm cảnh từ gaps.json. Điểm tài
@@ -621,17 +679,30 @@ export async function buildWorld(scene, loader) {
   // ẩn, 2 đèn lồng bên cột sáng lên. KHÔNG collider — xe phải chạy xuyên
   // qua cổng mới trigger finale được (xem PHYSICS-DESIGN.md).
   const gateBarrier = new THREE.Group();
+  // S3 FIX: rao chan cong khi DONG phai co collider — truoc day rao hien ra
+  // ma di xuyen duoc (tuong nhin thay duoc ma khong chan). 4 doan, moi doan
+  // r=0.8 (khop rao farm): cach nhau 2.25m < 2×(0.8+0.45) nen nguoi di bo
+  // khong lot khe, xe (2.2) cang khong. Collider duoc THEM/GO khoi mang
+  // chung theo trang thai cong (khong de r=0 tai cho: r=0 van chan trong
+  // 0.45m + keo camera ve 3m — xem ghi chu carCollider o main.js).
+  const gateBarrierColliders = [];
   {
     const ax = -0.84, az = 489.42, bx = 0.84, bz = 480.58;
     // Model rào dài trên X; xoay θ để trục X trùng hướng cột A→B:
     // (cos θ, -sin θ) = (0.187, -0.982) → θ = atan2(0.982, 0.187) ≈ 1.38.
     const theta = Math.atan2(0.982, 0.187);
     for (const t of [0.12, 0.37, 0.62, 0.87]) {
-      const g = place(masters['picket-fence'], { slug: 'picket-fence', x: ax + (bx - ax) * t, z: az + (bz - az) * t, rotY: theta, size: 1.18, mode: 'height' });
+      const gx = ax + (bx - ax) * t, gz = az + (bz - az) * t;
+      const g = place(masters['picket-fence'], { slug: 'picket-fence', x: gx, z: gz, rotY: theta, size: 1.18, mode: 'height' });
       if (g) gateBarrier.add(g);
+      gateBarrierColliders.push({ x: gx, z: gz, r: 0.8 });
     }
   }
   gapGroup.add(gateBarrier);
+  // Cong mac dinh DONG (ra visible) nen collider co mat ngay tu dau; tick
+  // dau tien cua main se goi setOpen neu cong thuc su mo (gateOpenPrev=null).
+  state.colliders.push(...gateBarrierColliders);
+  let gateCollidersActive = true;
   const gateLights = [];
   for (const [lx, lz] of [[-1.7, 489.0], [1.7, 481.0]]) {
     addTo(gapGroup, { slug: 'harvest-lantern', x: lx, z: lz, size: 1.1, mode: 'height' }, null);
@@ -643,6 +714,18 @@ export async function buildWorld(scene, loader) {
   state.gateVisual = {
     setOpen(open) {
       gateBarrier.visible = !open;
+      // S3 (tiep): collider bat/tat cung visible — dong thi chan, mo thi
+      // di/xe qua duoc de trigger finale. Idempotent theo co rieng (setOpen
+      // chi goi khi trang thai doi, nhung phong thu khi goi lap).
+      const wantActive = !open;
+      if (wantActive !== gateCollidersActive) {
+        gateCollidersActive = wantActive;
+        if (wantActive) state.colliders.push(...gateBarrierColliders);
+        else for (const c of gateBarrierColliders) {
+          const i = state.colliders.indexOf(c);
+          if (i >= 0) state.colliders.splice(i, 1);
+        }
+      }
       for (const l of gateLights) l.intensity = open ? 14 : 0;
     },
   };

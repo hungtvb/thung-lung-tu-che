@@ -7,14 +7,23 @@ import { RES_LABEL } from './collect.js';
 
 // Phase 2b: bán kính thân xe (1 vòng tròn tại tâm) + luật chặn "mềm":
 // chỉ chặn khi bước mới TIẾN GẦN collider hơn (cho phép thoát ra nếu đã
-// lỡ chồng lấn — ví dụ xe đỗ tại buildPad nằm trong vùng collider chuồng
-// 6.4m: khoảng cách 7.21m < 6.4+2.2, chặn cứng sẽ kẹt xe tại chỗ).
+// lỡ chồng lấn — ví dụ cũ: xe đỗ tại buildPad cũ (-58,8) nằm trong vùng
+// collider chuồng 6.4m (7.21m < 6.4+2.2), chặn cứng sẽ kẹt xe tại chỗ.
+// S4 đã dời pad sang (-55,8), cách chuồng 9.85m > 8.6m nên không còn
+// chồng lấn ở gameplay thường; luật thoát tự do giữ lại cho trường hợp
+// spawn/teleport chồng lấn).
 export const VEHICLE_RADIUS = 2.2;
 export function axisBlocked(colliders, nx, nz, ox, oz, R) {
   for (const c of colliders) {
     const dNew = Math.hypot(nx - c.x, nz - c.z);
     if (dNew >= c.r + R) continue;
     const dOld = Math.hypot(ox - c.x, oz - c.z);
+    // PHYSICS (fix ket trong collider, nhu player.js): xe DA o trong
+    // collider (chi xay ra khi teleport/debug) thi cho thoat tu do theo
+    // moi huong — neu khong buoc lam giam khoang cach toi tam se bi
+    // chan mai mai. Xe khong bao gio o trong collider o gameplay
+    // thuong (luat mem chan tu ngoai), nen khong co ngoai le o day.
+    if (dOld < c.r + R) continue;
     if (dNew < dOld) return true;
   }
   return false;
@@ -48,6 +57,18 @@ export class Vehicle {
     this.driving = false;
     this.speed = 0;
     this.heading = 0;
+    // PHYSICS (plan duyet 11:08): trang thai cam giac lai — khong phai luat choi.
+    this.velAngle = 0;    // huong van toc that (leche huong than xe khi truot)
+    this.slipAngle = 0;   // goc truot = velAngle - huong chuyen dong (do duoc o test)
+    this.steerSm = 0;     // goc lai lam muot (main doc de nghieng nhan vat ngoi)
+    this.rollSm = 0;      // nghieng than lam muot
+    this.pitchSm = 0;     // chui than lam muot
+    this.accelSm = 0;     // gia toc lam muot (cho pitch)
+    this.shakeT = 0;      // thoi gian rung camera con lai sau va cham
+    this.wallTouched = false; // main doc roi reset — phat tieng "cup" throttle
+    this.wallFbT = 0;     // M1 FIX: throttle phan hoi cham tuong (0.35s)
+    this.reverseDelay = 0;    // tre ngan khi doi chieu tien<->lui
+    this._prevSpeed = 0;
     this.paint = PAINTS[0];
     // V3 Wave 2: cờ xe — phụ kiện bolt-on (primitive), mở khóa khi đủ
     // FLAG_UNLOCK_COUNT vật phẩm khu. Chỉ hiện khi xe đã có khung (stage>=1).
@@ -203,10 +224,11 @@ export class Vehicle {
       flag.position.set(0, 2.2, 0);
       flag.castShadow = true;
       g.add(pole, flag);
-      // Góc đuôi-phải (local z +1,2): xe đỗ ở buildPad (-58,8) hướng đông
-      // thì đuôi chính giữa (z=8) nằm TRONG bbox chuồng đỏ (x -69,7..-58,3,
-      // z -4,5..8,5) nên cờ bị tường đầu hồi che khuất; lệch sang z=9,2 thì
-      // nằm ngoài mặt nam chuồng, nhìn thấy được (đã đo bbox thật).
+      // Góc đuôi-phải (local z +1,2): xe đỗ ở buildPad (-55,8) hướng đông
+      // (S4: pad doi 3m ve dong khoi bien chuong) thi đuôi xe nam o
+      // x≈-57, phia dong tuong dau hoi chuong (bbox chuong x -69,7..-58,3)
+      // nen co khong bi tuong che; lech them sang z=9,2 thi cang chac nam
+      // ngoai mat nam chuong (bbox z -4,5..8,5), nhìn thấy được.
       g.position.set(-2.0, 1.0, 1.2);
       this.group.add(g);
       this.flagGroup = g;
@@ -251,7 +273,12 @@ export class Vehicle {
   get pos() { return this.group.position; }
   get built() { return this.stage >= 4; }
 
-  startDriving() { this.driving = true; this.speed = 0; }
+  startDriving() {
+    this.driving = true; this.speed = 0;
+    this.velAngle = this.heading; this.slipAngle = 0;
+    this.steerSm = 0; this.reverseDelay = 0; this.shakeT = 0;
+    this.wallTouched = false; this.wallFbT = 0; this._prevSpeed = 0;
+  }
   stopDriving() { this.driving = false; this.speed = 0; }
 
   // Lái arcade + camera đuổi. Trả về vị trí xe để main xử lý sự kiện (qua cổng…).
@@ -278,40 +305,113 @@ export class Vehicle {
     const maxF = onRoad ? 12 : onSand ? 10.5 : 10;
     const accel = 7, brake = 11, maxR = -4;
     const decay = onSnow ? 1.2 : 2.2; // tuyết trượt: trôi lâu hơn
-    const steerScale = onSnow ? 0.85 : 1;
-    this.braking = (this._key('KeyS') || this._key('ArrowDown')) && this.speed > 0.5;
-    if (this._key('KeyW') || this._key('ArrowUp')) this.speed += accel * dt;
-    else if (this._key('KeyS') || this._key('ArrowDown')) this.speed -= (this.speed > 0.5 ? brake : accel) * dt;
-    else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), decay * dt); // trôi dần
+    const steerScale = onSnow ? 0.85 : onSand ? 0.95 : 1;
+    const gas = this._key('KeyW') || this._key('ArrowUp');
+    const rev = this._key('KeyS') || this._key('ArrowDown');
+    this.braking = rev && this.speed > 0.5;
+    // PHYSICS: tang toc theo duong cong + phanh em doan cuoi + tre doi chieu.
+    // - Tang toc: manh luc khoi hanh, diu dan khi gan max: a = 8*(1-0.55*v/max)
+    //   -> 0->12 m/s tren duong mat ~2.2s (do bang Playwright, khong doan).
+    // - Phanh: giam toc 11, em dan duoi 1.5 m/s (he so 0.4..1) de dung khong khug.
+    // - Doi chieu tien<->lui: ve gan 0 (<=0.25 m/s) roi tre 0.25s moi dao chieu
+    //   — khong dao chieu tuc thoi. Nha phim thi xoa tre (khong giu).
+    if (gas) {
+      if (this.speed < -0.25) this.speed = Math.min(0, this.speed + brake * dt); // W khi dang lui = phanh
+      else if (this.reverseDelay > 0) this.reverseDelay -= dt;
+      else if (this.speed < 0) { this.speed = 0; this.reverseDelay = 0.25; }
+      else this.speed += 8 * (1 - this.speed / maxF * 0.55) * dt;
+    } else if (rev) {
+      if (this.speed > 1.5) this.speed -= brake * dt;
+      else if (this.speed > 0.25) this.speed -= brake * THREE.MathUtils.clamp(0.4 + 0.6 * (this.speed / 1.5), 0.4, 1) * dt;
+      else if (this.reverseDelay > 0) this.reverseDelay -= dt;
+      else if (this.speed > 0) { this.speed = 0; this.reverseDelay = 0.25; }
+      else this.speed -= accel * dt; // lui
+    } else {
+      this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), decay * dt); // trôi dần
+      this.reverseDelay = 0;
+    }
     this.speed = THREE.MathUtils.clamp(this.speed, maxR, maxF);
+    // Gia toc lam muot cho pitch than xe.
+    if (dt > 0) {
+      const aNow = THREE.MathUtils.clamp((this.speed - this._prevSpeed) / dt, -12, 12);
+      this.accelSm += (aNow - this.accelSm) * Math.min(1, dt * 8);
+    }
+    this._prevSpeed = this.speed;
 
-    // Lái: phím A/D + nút mobile TRÁI/PHẢI (qua vkeys) + joystick X mobile
-    // (deadzone 0.2, tỉ lệ) — trước 2b xe mobile chỉ chạy thẳng.
+    // PHYSICS: lai theo toc do + lam muot goc lai (mobile joystick huong
+    // cung duong cong — steerJoy hoa chung vao steerIn nhu phim).
+    // Toc do goc: 1.5 rad/s khi cham -> 0.55 rad/s khi 12 m/s: o 5 m/s ban
+    // kinh cua ~4.5m, o 12 m/s ~21.8m (SPOKE-3 hep chi thua 0.55m).
     let joySteer = 0;
     if (Math.abs(this.steerJoy) > 0.2) joySteer = (Math.abs(this.steerJoy) - 0.2) / 0.8 * Math.sign(this.steerJoy);
-    const steerIn = (this._key('KeyA') || this._key('ArrowLeft') ? 1 : 0) + (this._key('KeyD') || this._key('ArrowRight') ? -1 : 0) + joySteer;
-    if (Math.abs(this.speed) > 0.1 && steerIn !== 0) {
-      this.heading += steerIn * dt * 1.15 * steerScale * Math.sign(this.speed) * Math.min(1, Math.abs(this.speed) / 5);
+    const steerIn = THREE.MathUtils.clamp(
+      (this._key('KeyA') || this._key('ArrowLeft') ? 1 : 0) + (this._key('KeyD') || this._key('ArrowRight') ? -1 : 0) + joySteer, -1, 1);
+    this.steerSm += (steerIn - this.steerSm) * Math.min(1, dt * 7);
+    const spAbs = Math.abs(this.speed);
+    if (spAbs > 0.1 && this.steerSm !== 0) {
+      const rate = THREE.MathUtils.lerp(1.5, 0.55, THREE.MathUtils.clamp(spAbs / 12, 0, 1))
+        * steerScale * Math.min(1, spAbs / 2);
+      this.heading += this.steerSm * dt * rate * Math.sign(this.speed);
     }
+
+    // PHYSICS: truot theo mat dat — huong van toc (velAngle) duoi theo huong
+    // than xe voi toc do hoi phu thuoc do bam: co = bam (8/s), cat = it (4/s),
+    // tuyet = nhieu (2.2/s). Than xe lech huong van toc 1 goc nho roi tu hoi
+    // lai, khong bao gio mat kiem soat. Dung yen thi snap ve (khong truot ao).
+    const motionHeading = this.speed >= 0 ? this.heading : this.heading + Math.PI;
+    if (spAbs < 0.3) {
+      this.velAngle = motionHeading;
+      this.slipAngle = 0;
+    } else {
+      const grip = onSnow ? 2.2 : onSand ? 4.0 : 8.0;
+      let dA = motionHeading - this.velAngle;
+      dA = Math.atan2(Math.sin(dA), Math.cos(dA));
+      this.velAngle += dA * Math.min(1, grip * dt);
+      this.slipAngle = Math.atan2(Math.sin(this.velAngle - motionHeading), Math.cos(this.velAngle - motionHeading));
+    }
+
     const p = this.group.position;
     // Phase 2b: thân xe = 1 vòng tròn r 2.2 tại tâm, trượt dọc tường theo
     // từng trục (X rồi Z, trục bị chặn thì giữ nguyên, trục kia vẫn đi).
-    // Không hư xe, không giảm tốc khi chạm tường.
-    const dx = Math.cos(this.heading) * this.speed * dt;
-    const dz = -Math.sin(this.heading) * this.speed * dt;
+    // PHYSICS: cham tuong gio co phan hoi (khong hu xe, khong tru gi):
+    // giam toc 15% + rung camera 0.15s + co wallTouched de main phat "cup".
+    const dx = Math.cos(this.velAngle) * this.speed * dt;
+    const dz = -Math.sin(this.velAngle) * this.speed * dt;
     const R = VEHICLE_RADIUS;
-    if (!axisBlocked(this.colliders, p.x + dx, p.z, p.x, p.z, R)) p.x += dx;
-    if (!axisBlocked(this.colliders, p.x, p.z + dz, p.x, p.z, R)) p.z += dz;
+    let blocked = false;
+    if (!axisBlocked(this.colliders, p.x + dx, p.z, p.x, p.z, R)) p.x += dx; else blocked = true;
+    if (!axisBlocked(this.colliders, p.x, p.z + dz, p.x, p.z, R)) p.z += dz; else blocked = true;
+    // M1 FIX: phan hoi cham tuong CHI theo throttle 0.35s (nhu tieng thud),
+    // khong phai moi tick — neu khong o 60fps xe mai tuong rot xuong
+    // ~3 km/h + rung lien tuc. Giua cac nhip, xe ga lai binh thuong.
+    if (this.wallFbT > 0) this.wallFbT -= dt;
+    if (blocked && spAbs > 3 && this.wallFbT <= 0) {
+      this.speed *= 0.85;
+      this.shakeT = 0.15;
+      this.wallTouched = true;
+      this.wallFbT = 0.35;
+    }
     p.x = THREE.MathUtils.clamp(p.x, -WORLD.bound, WORLD.bound);
     p.z = THREE.MathUtils.clamp(p.z, -WORLD.bound, WORLD.bound);
     // Biển chặn hẳn: tâm xe không qua 487.8 (= 490 - thân 2.2) để thân khỏi chìm xuống nước.
     if (p.z > 487.8) p.z = 487.8;
     p.y = 0;
-    this.group.rotation.y = this.heading;
-    // bánh xe lăn
-    if (this.tires) for (const t of this.tires) t.rotation.z -= (this.speed * dt) / 0.55;
-    // rung nhẹ theo tốc độ
-    this.group.position.y = Math.abs(this.speed) > 0.5 ? Math.sin(t * 26) * 0.012 * Math.abs(this.speed) / 12 : 0;
+    // PHYSICS: than xe song — nghieng khi cua (theo goc lai x toc do),
+    // chui khi tang toc/phanh (theo gia toc lam muot). Goc nho, khong say.
+    const rollTarget = THREE.MathUtils.clamp(this.steerSm * (spAbs / 12) * 0.09, -0.09, 0.09);
+    this.rollSm += (rollTarget - this.rollSm) * Math.min(1, dt * 6);
+    const pitchTarget = THREE.MathUtils.clamp(this.accelSm * 0.004, -0.05, 0.05);
+    this.pitchSm += (pitchTarget - this.pitchSm) * Math.min(1, dt * 6);
+    this.group.rotation.set(this.rollSm, this.heading, this.pitchSm);
+    // Banh xe lan + banh truoc xoay theo goc lai (visual). Thu tu tires:
+    // [sau-trai, TRUOC-trai, sau-phai, TRUOC-phai] (x=+1.55 la mui xe).
+    if (this.tires) this.tires.forEach((t, i) => {
+      t.rotation.z -= (this.speed * dt) / 0.55;
+      if (i === 1 || i === 3) t.rotation.y = this.steerSm * 0.45;
+    });
+    // Nay nhe theo toc do (mo rong rung cu, cat/tuyet hoi gap hon).
+    const rough = (onSand || onSnow) ? 1.25 : 1;
+    this.group.position.y = spAbs > 0.5 ? Math.sin(t * 26) * 0.012 * rough * (0.5 + 0.5 * spAbs / 12) : 0;
 
     // Camera đuổi mềm phía sau xe. BUG CŨ (sửa ở 2b): bản trước dùng
     // addScaledVector(back, -8.5) = đặt camera TRƯỚC mũi xe (nhìn xe chạy
@@ -332,6 +432,13 @@ export class Vehicle {
       }
     }
     const camTarget = p.clone().addScaledVector(back, camDist).add(new THREE.Vector3(0, 3.6, 0));
+    // PHYSICS: rung camera 0.15s khi cham tuong (bien do nho, giam dan).
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      const s = 0.12 * Math.max(0, this.shakeT / 0.15);
+      camTarget.x += (Math.random() - 0.5) * s;
+      camTarget.y += (Math.random() - 0.5) * s;
+    }
     camera.position.lerp(camTarget, Math.min(1, dt * 3.2));
     camera.lookAt(p.x, p.y + 1.3, p.z);
   }
