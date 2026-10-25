@@ -32,8 +32,12 @@ const $ = (id) => document.getElementById(id);
 
 export class HudVisibility {
   constructor() {
-    // Cac phan tu thuoc nhom chrome se an/hien cung nhip
-    this.fadeEls = ['inv', 'quest-panel', 'minimap-wrap', 'hud-btns', 'version']
+    // Cac phan tu thuoc nhom chrome se an/hien cung nhip.
+    // Phase 2c (audit F2): cum nut pause/?/goc-nhin/so KHONG thuoc nhom
+    // tu an — luon bam duoc ngay ca khi HUD dang an (truoc day cham dau
+    // chi danh thuc HUD, phai cham lan 2 moi mo menu).
+    // Dong version khoi HUD (mockup) nen cung khong con trong nhom nay.
+    this.fadeEls = ['inv', 'quest-panel', 'minimap-wrap']
       .map($).filter(Boolean);
     this.fadeEls.forEach((el) => el.classList.add('hud-fade'));
     this.pillEl = $('quest-pill');

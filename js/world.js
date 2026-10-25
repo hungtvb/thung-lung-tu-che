@@ -13,7 +13,7 @@ export const WORLD = {
   bound: 560,
   roadX: 48, roadZ: 40, tile: 8,           // vòng đường đất riêng của Farm Valley
   buildPad: new THREE.Vector3(-58, 0, 8),
-  gatePos: new THREE.Vector3(0, 0, 40),
+  gatePos: new THREE.Vector3(0, 0, 485), // Phase 2a: cổng finale dời ra dải cát phía nam (cũ 0,40 nằm giữa farm)
   // Spawn mới (beauty pass): đứng giữa thung lũng nhìn về phía tây — chuồng đỏ
   // là tiêu điểm giữa khung, nhà nông trại lệch trái, đường vòng cắt ngang,
   // cừu + rào + luống hoa ở trung cảnh. Điểm cũ (-43,25) quay lưng lại chuồng
@@ -109,20 +109,22 @@ function roadPlacements() {
 }
 
 export const PLACEMENTS = [
-  { slug: 'big-red-barn', x: -64, z: 2, rotY: Math.PI / 2, size: 13, mode: 'footprint', collider: 6.4 },
+  { slug: 'big-red-barn', x: -64, z: 12, rotY: Math.PI / 2, size: 13, mode: 'footprint', collider: 6.4 },
   { slug: 'farmhouse', x: -63, z: 46, rotY: Math.PI / 3, size: 11, mode: 'footprint', collider: 5.4 },
-  { slug: 'farm-stand', x: 12, z: 52, rotY: Math.PI, size: 5, mode: 'footprint', collider: 2.2 },
+  { slug: 'farm-stand', x: 4.8, z: 53.9, rotY: Math.PI, size: 5, mode: 'footprint', collider: 2.2 },
   { slug: 'chicken-coop', x: -54, z: 56, rotY: 0.4, size: 3.5, mode: 'footprint', collider: 1.7 },
   { slug: 'car-sedan-01', x: -56, z: 38, rotY: 1.1, size: 4.4, mode: 'footprint', collider: 2.2 },
   // Pond là tile địa hình có lòng chảo: mặt nước nằm ở ~47% chiều cao model
   // (đo vertex-color thật). size 14 + topY 1.15 → mặt nước ≈ -0.13 (sát mặt
   // đất), vành cỏ +1.15 — hồ trên gò thấp, không phải tháp 3.8m như bản đầu.
-  { slug: 'water-pond-01', x: 58, z: 54, size: 14, mode: 'footprint', topY: 1.15 },
+  // FIX Phase 2a: cụm hồ dời (+10,-9) để thoát nhánh đường ĐB; campfire/
+  // bench/lantern giữ nguyên thành khu lửa trại riêng (xem PHASE2A-REPORT §6).
+  { slug: 'water-pond-01', x: 68, z: 45, size: 14, mode: 'footprint', topY: 1.15 },
   // Beauty pass hồ: cầu thu nhỏ (6.5) và dời vào ôm mép tây của hồ — đầu cầu
   // phía đông chạm vành hồ/mặt nước, không còn đứng chơ vơ trên cỏ như "tháp
   // cứu hộ" (audit R6). Dock dời sát mép nam của hồ, ngồi thấp ở y 0.03.
-  { slug: 'footbridge-span', x: 51.5, z: 54, rotY: Math.PI / 2, size: 6.5, mode: 'footprint' },
-  { slug: 'fishing-dock-tile', x: 58, z: 63.8, size: 6, mode: 'footprint', y: 0.03 },
+  { slug: 'footbridge-span', x: 61.5, z: 45, rotY: Math.PI / 2, size: 6.5, mode: 'footprint' },
+  { slug: 'fishing-dock-tile', x: 68, z: 54.8, size: 6, mode: 'footprint', y: 0.03 },
   { slug: 'campfire', x: 44, z: 62, size: 1.6, mode: 'footprint', collider: 1.0 },
   { slug: 'bench-01', x: 42, z: 58, rotY: -2.2, size: 1.8, mode: 'footprint', collider: 0.9 },
   { slug: 'oil-lantern', x: 43.2, z: 63.5, size: 1.1, mode: 'height' },
@@ -132,7 +134,7 @@ export const PLACEMENTS = [
   { slug: 'cypress-tree', x: 38, z: -56, size: 8, mode: 'height', collider: 0.6 },
   { slug: 'autumn-maple', x: -44, z: -62, size: 6.5, mode: 'height', collider: 0.8 },
   { slug: 'autumn-maple', x: 52, z: -60, size: 6, mode: 'height', collider: 0.8 },
-  { slug: 'bare-tree-01', x: 4, z: -54, size: 6, mode: 'height', collider: 0.6 },
+  { slug: 'bare-tree-01', x: 9, z: -54, size: 6, mode: 'height', collider: 0.6 },
   { slug: 'flowering-tree', x: -18, z: -66, size: 5.5, mode: 'height', collider: 0.8 },
   { slug: 'olive-tree', x: 28, z: -68, size: 5, mode: 'height', collider: 0.8 },
   { slug: 'boulder', x: -52, z: -54, size: 2.4, mode: 'footprint', collider: 1.3 },
@@ -143,19 +145,19 @@ export const PLACEMENTS = [
   { slug: 'olive-tree', x: -30, z: 22, size: 5, mode: 'height', collider: 0.8 },
   { slug: 'apple-tree', x: -16, z: 58, size: 4.5, mode: 'height', collider: 0.7 },
   { slug: 'apple-tree', x: -4, z: 64, size: 4.8, mode: 'height', collider: 0.7 },
-  { slug: 'apple-tree', x: 8, z: 60, size: 4.5, mode: 'height', collider: 0.7 },
-  { slug: 'apple-tree', x: 22, z: 64, size: 4.6, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: 7.2, z: 62.9, size: 4.5, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: 26.5, z: 64, size: 4.6, mode: 'height', collider: 0.7 },
   { slug: 'apple-tree', x: 30, z: 56, size: 4.4, mode: 'height', collider: 0.7 },
-  { slug: 'pumpkin-pile-01', x: 18, z: 52, size: 1.8, mode: 'footprint' },
+  { slug: 'pumpkin-pile-01', x: 22.8, z: 50.7, size: 1.8, mode: 'footprint' },
   { slug: 'scarecrow', x: 2, z: 56, size: 2.2, mode: 'height', collider: 0.5 },
   { slug: 'hay-bale', x: -10, z: 52, size: 1.6, mode: 'footprint', collider: 0.8 },
   { slug: 'hay-bale', x: 36, z: 62, size: 1.6, mode: 'footprint', collider: 0.8 },
   { slug: 'flower-bed', x: -38, z: 31, rotY: 0.5, size: 3, mode: 'footprint' },
-  { slug: 'flower-bed', x: 0, z: -12, size: 3.4, mode: 'footprint' },
-  { slug: 'bush-round-01', x: -46, z: -20, size: 1.6, mode: 'footprint', collider: 0.8 },
+  { slug: 'flower-bed', x: -12, z: -14, size: 3.4, mode: 'footprint' },
+  { slug: 'bush-round-01', x: -39, z: -20, size: 1.6, mode: 'footprint', collider: 0.8 },
   { slug: 'bush-round-01', x: 40, z: -26, size: 1.8, mode: 'footprint', collider: 0.9 },
   { slug: 'bush-round-01', x: 14, z: 26, size: 1.5, mode: 'footprint', collider: 0.75 },
-  { slug: 'bench-01', x: -6, z: -13.5, rotY: 2.6, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'bench-01', x: -12, z: -24, rotY: 2.6, size: 1.8, mode: 'footprint', collider: 0.9 },
   { slug: 'harvest-lantern', x: -60, z: -6, size: 1.6, mode: 'height' },
   { slug: 'grass-meadow-tile', x: -20, z: -58, size: 16, mode: 'footprint', y: 0.01 },
   { slug: 'grass-meadow-tile', x: 6, z: 60, size: 16, mode: 'footprint', y: 0.01 },
@@ -167,42 +169,42 @@ export const PLACEMENTS = [
   { slug: 'bush-round-01', x: -27.5, z: -28.5, size: 1.2, mode: 'footprint', collider: 0.6 },
   // Cụm cây đông-bắc trong vòng đường
   { slug: 'cypress-tree', x: 34, z: -32, size: 7, mode: 'height', collider: 0.6 },
-  { slug: 'bush-round-01', x: 28, z: -33.5, size: 1.5, mode: 'footprint', collider: 0.75 },
+  { slug: 'bush-round-01', x: 28, z: -31, size: 1.5, mode: 'footprint', collider: 0.75 },
   { slug: 'bush-round-01', x: 36.5, z: -27, size: 1.25, mode: 'footprint', collider: 0.65 },
   // Cụm rìa tây, phía bắc chuồng
-  { slug: 'bare-tree-01', x: -52, z: -26, size: 5.5, mode: 'height', collider: 0.6 },
-  { slug: 'bush-round-01', x: -49, z: -21.5, size: 1.3, mode: 'footprint', collider: 0.65 },
+  { slug: 'bare-tree-01', x: -57, z: -26, size: 5.5, mode: 'height', collider: 0.6 },
+  { slug: 'bush-round-01', x: -57, z: -21.5, size: 1.3, mode: 'footprint', collider: 0.65 },
   // Góc vườn nhỏ quanh băng ghế sẵn có (0,-12): cây hoa + bụi + luống đi kèm
-  { slug: 'flowering-tree', x: -2, z: -17, size: 5, mode: 'height', collider: 0.8 },
-  { slug: 'bush-round-01', x: 2.5, z: -9.5, size: 1.2, mode: 'footprint', collider: 0.6 },
+  { slug: 'flowering-tree', x: -20, z: -24, size: 5, mode: 'height', collider: 0.8 },
+  { slug: 'bush-round-01', x: 12, z: -14, size: 1.2, mode: 'footprint', collider: 0.6 },
   // Cây táo đóng khung phía bắc của tầm nhìn spawn (bên phải khung hình)
-  { slug: 'apple-tree', x: -19, z: -4, size: 4.6, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: -24, z: -10, size: 4.6, mode: 'height', collider: 0.7 },
   // Bụi cây tiền cảnh phía đông của spawn (lấp góc phải-dưới còn thưa ở B1)
-  { slug: 'bush-round-01', x: 11, z: 3, size: 1.4, mode: 'footprint', collider: 0.7 },
+  { slug: 'bush-round-01', x: 11, z: -7.5, size: 1.4, mode: 'footprint', collider: 0.7 },
   // Luống hoa dọc lối mòn spawn → chuồng (dẫn mắt theo đường đi)
-  { slug: 'flower-bed', x: -14, z: 4.2, rotY: 0.3, size: 3, mode: 'footprint' },
+  { slug: 'flower-bed', x: -18, z: 12, rotY: 0.3, size: 3, mode: 'footprint' },
   { slug: 'flower-bed', x: -28, z: 12.8, rotY: -0.2, size: 3, mode: 'footprint' },
-  { slug: 'flower-bed', x: -42, z: 4.6, rotY: 0.4, size: 3.2, mode: 'footprint' },
+  { slug: 'flower-bed', x: -38.2, z: 11.1, rotY: 0.4, size: 3.2, mode: 'footprint' },
   // Đèn lồng cắm dọc lối mòn (phát sáng khi hoàng hôn theo lanternLights sẵn có ở chuồng/hồ)
-  { slug: 'harvest-lantern', x: -16, z: 6.8, size: 1.45, mode: 'height' },
+  { slug: 'harvest-lantern', x: -10, z: 10, size: 1.45, mode: 'height' },
   { slug: 'harvest-lantern', x: -34, z: 10.5, size: 1.45, mode: 'height' },
   // Tiền cảnh spawn 5–15m: cuộn rơm + thùng gỗ/phuy ven lối mòn
-  { slug: 'hay-bale', x: -7, z: 4.6, size: 1.6, mode: 'footprint', collider: 0.8 },
+  { slug: 'hay-bale', x: -6, z: 14, size: 1.6, mode: 'footprint', collider: 0.8 },
   { slug: 'hay-bale', x: -10.5, z: 15.8, size: 1.5, mode: 'footprint', collider: 0.8 },
   { slug: 'crate-01', x: -24, z: 13.2, size: 0.9, mode: 'footprint' },
   { slug: 'barrel', x: -23.1, z: 11.3, size: 1.0, mode: 'height' },
   // Sân gara quanh pad: rơm, thùng, xe cút kít, bụi cây — hết cảnh pad trơ giữa cỏ
-  { slug: 'hay-bale', x: -52, z: -1.5, size: 1.6, mode: 'footprint', collider: 0.8 },
-  { slug: 'crate-01', x: -53.5, z: 14.5, size: 0.95, mode: 'footprint' },
-  { slug: 'barrel-01', x: -52.6, z: 12.8, size: 1.0, mode: 'height' },
-  { slug: 'autumn-wheelbarrow', x: -55.5, z: 16.5, rotY: -0.6, size: 1.35, mode: 'footprint' },
-  { slug: 'bush-round-01', x: -56, z: -4.5, size: 1.35, mode: 'footprint', collider: 0.7 },
+  { slug: 'hay-bale', x: -58, z: -10, size: 1.6, mode: 'footprint', collider: 0.8 },
+  { slug: 'crate-01', x: -57, z: 14.5, size: 0.95, mode: 'footprint' },
+  { slug: 'barrel-01', x: -64, z: 22, size: 1.0, mode: 'height' },
+  { slug: 'autumn-wheelbarrow', x: -60, z: 20, rotY: -0.6, size: 1.35, mode: 'footprint' },
+  { slug: 'bush-round-01', x: -58, z: -14, size: 1.35, mode: 'footprint', collider: 0.7 },
   // Luống hoa trước mặt nhà nông trại
   { slug: 'flower-bed', x: -57, z: 40, rotY: 0.8, size: 3, mode: 'footprint' },
   // Bụi + đá ôm các góc hồ (đi cùng bờ cát ở buildGroundDressing)
   { slug: 'bush-round-01', x: 49, z: 64, size: 1.3, mode: 'footprint', collider: 0.65 },
-  { slug: 'mossy-boulder', x: 66, z: 47, size: 1.4, mode: 'footprint', collider: 0.8 },
-  { slug: 'boulder', x: 50, z: 45.5, size: 1.1, mode: 'footprint', collider: 0.7 },
+  { slug: 'mossy-boulder', x: 76, z: 52, size: 1.4, mode: 'footprint', collider: 0.8 },
+  { slug: 'boulder', x: 62, z: 38, size: 1.1, mode: 'footprint', collider: 0.7 },
 ];
 
 export function fencePlacements() {
@@ -222,6 +224,92 @@ export function fencePlacements() {
   for (let x = -70; x <= -56; x += step) list.push({ slug: 'picket-fence', x, z: 16, rotY: 0, ...F });
   return list;
 }
+
+export const GAP_PLACEMENTS = [
+  { slug: 'autumn-maple', x: 120.3, z: -435.5, rotY: 5.5, size: 6.0, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: 147.7, z: -412.0, rotY: 2.03, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'cypress-tree', x: 207.3, z: -404.8, rotY: 3.86, size: 7.0, mode: 'height', collider: 0.7 },
+  { slug: 'autumn-maple', x: 282.0, z: 370.0, rotY: 2.37, size: 7.5, mode: 'height', collider: 0.7 },
+  { slug: 'birch-tree', x: 230.5, z: 400.8, rotY: 0.73, size: 6.0, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: 4.0, z: 422.8, rotY: 2.3, size: 6.5, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: -55.0, z: 411.6, rotY: 0.11, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'cypress-tree', x: -249.6, z: -416.5, rotY: 5.58, size: 7.5, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: -220.8, z: -438.1, rotY: 3.19, size: 6.0, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: -160.8, z: -441.3, rotY: 3.85, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'birch-tree', x: -129.8, z: -423.0, rotY: 0.55, size: 7.0, mode: 'height', collider: 0.7 },
+  { slug: 'autumn-maple', x: 10.0, z: -150.0, rotY: 2.79, size: 7.5, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: -10.0, z: -180.0, rotY: 0.87, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'birch-tree', x: 10.0, z: -210.0, rotY: 1.75, size: 6.5, mode: 'height', collider: 0.7 },
+  { slug: 'cypress-tree', x: -10.0, z: -240.0, rotY: 6.11, size: 7.0, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: 10.0, z: -270.0, rotY: 0.7, size: 7.5, mode: 'height', collider: 0.7 },
+  { slug: 'autumn-maple', x: -10.0, z: -300.0, rotY: 5.06, size: 6.0, mode: 'height', collider: 0.7 },
+  { slug: 'cypress-tree', x: 149.7, z: 13.4, rotY: 4.19, size: 6.5, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: 176.3, z: 37.8, rotY: 0.64, size: 7.0, mode: 'height', collider: 0.7 },
+  { slug: 'autumn-maple', x: 209.0, z: 22.8, rotY: 6.22, size: 7.5, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: 235.5, z: 47.2, rotY: 2.65, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'birch-tree', x: 268.3, z: 32.1, rotY: 1.97, size: 6.5, mode: 'height', collider: 0.7 },
+  { slug: 'cypress-tree', x: 294.8, z: 56.5, rotY: 4.68, size: 7.0, mode: 'height', collider: 0.7 },
+  { slug: 'birch-tree', x: 47.9, z: 142.5, rotY: 3.15, size: 7.5, mode: 'height', collider: 0.7 },
+  { slug: 'cypress-tree', x: 36.2, z: 176.6, rotY: 4.66, size: 6.0, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: 63.2, z: 200.5, rotY: 1.14, size: 6.5, mode: 'height', collider: 0.7 },
+  { slug: 'autumn-maple', x: 51.5, z: 234.6, rotY: 2.65, size: 7.0, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: 78.5, z: 258.5, rotY: 5.41, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'birch-tree', x: 66.8, z: 292.6, rotY: 0.64, size: 6.0, mode: 'height', collider: 0.7 },
+  { slug: 'cypress-tree', x: 93.8, z: 316.5, rotY: 3.4, size: 6.5, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: -149.4, z: 16.7, rotY: 5.84, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'birch-tree', x: -180.3, z: -2.0, rotY: 2.83, size: 7.5, mode: 'height', collider: 0.7 },
+  { slug: 'cypress-tree', x: -209.3, z: 19.3, rotY: 5.13, size: 6.0, mode: 'height', collider: 0.7 },
+  { slug: 'apple-tree', x: -240.2, z: 0.7, rotY: 2.13, size: 6.5, mode: 'height', collider: 0.7 },
+  { slug: 'autumn-maple', x: -269.3, z: 22.0, rotY: 4.42, size: 7.0, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: -300.1, z: 3.3, rotY: 1.43, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'birch-tree', x: -329.2, z: 24.6, rotY: 3.71, size: 6.0, mode: 'height', collider: 0.7 },
+  { slug: 'bush-round-01', x: -58.2, z: 444.7, rotY: 3.43, size: 1.5, mode: 'footprint', collider: 0.8 },
+  { slug: 'bench-01', x: 169.0, z: -430.2, rotY: 4.64, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: 170.4, z: -429.2, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: 167.6, z: -429.2, rotY: 4.64, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: 396.4, z: -291.5, rotY: 4.06, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: 397.79999999999995, z: -290.5, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: 395.0, z: -290.5, rotY: 4.06, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: 455.9, z: -51.2, rotY: 2.94, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: 457.29999999999995, z: -50.2, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: 454.5, z: -50.2, rotY: 2.94, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: 422.5, z: 189.5, rotY: 5.92, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: 423.9, z: 190.5, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: 421.1, z: 190.5, rotY: 5.92, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: 256.1, z: 386.7, rotY: 4.82, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: 257.5, z: 387.7, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: 254.70000000000002, z: 387.7, rotY: 4.82, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: -25.6, z: 438.5, rotY: 3.78, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: -24.200000000000003, z: 439.5, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: -27.0, z: 439.5, rotY: 3.78, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: -292.3, z: 333.3, rotY: 5.82, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: -290.90000000000003, z: 334.3, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: -293.7, z: 334.3, rotY: 5.82, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: -435.5, z: 138.3, rotY: 6.05, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: -434.1, z: 139.3, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: -436.9, z: 139.3, rotY: 6.05, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: -455.8, z: -92.2, rotY: 4.7, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: -454.40000000000003, z: -91.2, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: -457.2, z: -91.2, rotY: 4.7, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: -413.7, z: -316.7, rotY: 5.67, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: -412.3, z: -315.7, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: -415.09999999999997, z: -315.7, rotY: 5.67, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: -189.3, z: -440.1, rotY: 3.81, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: -187.9, z: -439.1, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: -190.70000000000002, z: -439.1, rotY: 3.81, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: 248.2, z: -250, rotY: 1.05, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'bench-01', x: 251.8, z: -250, rotY: 1.05, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: 250, z: -251.8, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: 250, z: -248.2, rotY: 1.05, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: -41.8, z: 440, rotY: 0.7, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'bench-01', x: -38.2, z: 440, rotY: 0.7, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: -40, z: 438.2, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: -40, z: 441.8, rotY: 0.7, size: 1.1, mode: 'footprint', collider: 0.5 },
+  { slug: 'bench-01', x: -281.8, z: 40, rotY: 4.19, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'bench-01', x: -278.2, z: 40, rotY: 4.19, size: 1.8, mode: 'footprint', collider: 0.9 },
+  { slug: 'harvest-lantern', x: -280, z: 38.2, size: 1.6, mode: 'height' },
+  { slug: 'waypost', x: -280, z: 41.8, rotY: 4.19, size: 1.1, mode: 'footprint', collider: 0.5 },
+];
 
 const ANIMAL_DEFS = [
   { slug: 'chicken', x: -52, z: 53, size: 0.6, mode: 'height', wander: 4, speed: 0.55 },
@@ -273,28 +361,113 @@ function makeDirtTexture(withTracks = false) {
   return tex;
 }
 
+// Phase 2b: hình học đường dùng chung cho cả vẽ lẫn vật lý (tốc độ xe
+// theo mặt đường). Tọa độ Y HỆT bản vẽ 2a — chỉ tách ra hằng số để
+// distToRoad() tính đúng trên cùng polyline.
+export const ROAD_RING = [[0, -440], [330, -400], [445, -170], [445, 70], [380, 300], [120, 455], [-170, 400], [-400, 250], [-450, 20], [-440, -200], [-370, -420]];
+export const ROAD_SPOKES = [[[0, 0], [0, -440]], [[0, 0], [445, 70]], [[0, 0], [120, 455]], [[0, 0], [-450, 20]], [[0, 0], [180, 190]]];
+export const ROAD_COAST = [[[-170, 400], [0, 485]], [[0, 485], [120, 455]]];
+export const ROAD_FARM_LOOP = [[[-48, -40], [48, -40]], [[48, -40], [48, 40]], [[48, 40], [-48, 40]], [[-48, 40], [-48, -40]]];
+const _segDist = (x, z, ax, az, bx, bz) => {
+  const dx = bx - ax, dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  let t = len2 ? ((x - ax) * dx + (z - az) * dz) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+};
+export function distToRoad(x, z) {
+  let best = 1e9;
+  const segs = [];
+  for (let i = 0; i < ROAD_RING.length; i++) segs.push([ROAD_RING[i], ROAD_RING[(i + 1) % ROAD_RING.length]]);
+  for (const s of ROAD_SPOKES) segs.push(s);
+  for (const s of ROAD_COAST) segs.push(s);
+  for (const s of ROAD_FARM_LOOP) segs.push(s);
+  for (const [a, b] of segs) best = Math.min(best, _segDist(x, z, a[0], a[1], b[0], b[1]));
+  return best;
+}
+
+// Phase 2b: luật collider theo LOẠI vật, thay luật mù size>=5.5 (xem
+// PHYSICS-DESIGN.md §3). Trả về bán kính va chạm (m), 0 = đi xuyên.
+// Thứ tự quan trọng: vật không chặn → cửa/vòm → tường nội thất →
+// từng nhóm theo slug. Farm và gap giữ collider tay, không qua đây.
+const NO_COLLIDE_SUBSTR = ['tile', 'road', 'street', 'sidewalk', 'deck', 'platform', 'track', 'floor', 'rug', 'carpet', 'puddle', 'pool', 'canal', 'river', 'shore', 'grass', 'tuft', 'weed', 'scatter', 'reed', 'flower', 'moss', 'ground', 'dirt', 'path', 'snow', 'sand', 'rocky'];
+const HOUSE_RE = /(house|building|store|shop|tower|shed|station|barn|hut|cottage|villa|apartment|office|hotel|condo|bungalow|dwelling|forge|smithy|boathouse|depot|church|chapel|temple|shrine|school|market|library|factory|warehouse|mill|workshop|stable|inn|tavern|bakery|castle|fort|keep|manor|lodge)/;
+const WALL_RE = /(fence|palisade|pillar|column|stela|monument|barrier|railing|hedge)/;
+const TREE_RE = /(tree|palm|conifer|oak|pine|maple|birch|cypress|willow|mangrove|baobab|spruce|fir|cedar|elm|ash|poplar)/;
+const ROCK_RE = /(boulder|rock|statue|monolith|iceberg|ridge|menhir|obelisk|totem)/;
+const VEHICLE_RE = /(wagon|coach|locomotive|tender|van|cart|boat|ship|carriage|chariot|sled|sleigh)/;
+export function colliderFor(it) {
+  const slug = it.slug || '';
+  if (it.layer === 'sky' || it.layer === 'flat') return 0;
+  for (const s of NO_COLLIDE_SUBSTR) if (slug.includes(s)) return 0;
+  if (slug.includes('lantern') || slug.includes('lamp') || slug.includes('torch')) return 0;
+  if (slug.includes('door') || slug.includes('arch') || slug.includes('entrance') || slug.includes('opening') || slug.includes('gateway') || slug.includes('portal')) return 0;
+  // Tường nội thất dungeon/paris/grocery (slug wall, size 3): chặn nhẹ 0.9
+  // — đủ để không đi xuyên tường hầm, không quá dày nuốt lối đi.
+  if (slug.includes('wall')) return 0.9;
+  if (HOUSE_RE.test(slug)) return it.size * 0.38;
+  if (WALL_RE.test(slug)) return Math.max(0.8, it.size * 0.30);
+  if (TREE_RE.test(slug)) return 0.7;
+  if (ROCK_RE.test(slug)) return Math.max(0.8, it.size * 0.35);
+  if (VEHICLE_RE.test(slug)) return it.size * 0.38;
+  // Phase 2c (review L4): nhom xe thieu 'car' — paris-car-01 va
+  // realistic-car-sedan-01 (size 5 < 5.5) truoc day khong collider nen
+  // di xuyen duoc. Pattern hep (^|-)car- chi khop dung 2 slug xe do,
+  // KHONG keo theo scarecrow / card-catalogue / carrel (khong chua '-car-').
+  if (/(^|-)car-/.test(slug)) return it.size * 0.38;
+  if (/(bench|table|stall|counter|kiosk|booth)/.test(slug)) return 0.9;
+  if (/(crate|barrel|planter|trough|chest|coffer)/.test(slug)) return 0.6;
+  if (it.size >= 5.5) return it.size * 0.35;
+  return 0;
+}
+
 function buildMegaRoads(scene) {
-  // Beauty pass: dải đất nâu sẫm hơn + hẹp lại (11→9.5m) để đại lộ đọc như
-  // đường đất chạy qua thung lũng, không còn là "tấm be trơn" cắt đôi thế giới.
-  // V2: them texture dat thu tuc — het dai phang deu mau.
+  // Phase 2a: đường mới theo bản đồ đã duyệt — vành đai nối tâm 11 khu,
+  // 5 nhánh từ farm, đường ven biển qua cổng (0,485). Vẽ bằng đúng cách
+  // cũ: dải đất phẳng (PlaneGeometry + texture đất thủ tục, y=-0.01, rộng
+  // 9.5m); chỉ khác hình học: thêm đoạn chéo qua stripSeg (rotation.z
+  // tính từ hướng đoạn: đông (1,0) -> -PI/2, nam (0,1) -> PI, đã kiểm).
+  // Vòng đất farm giữ nguyên ở roadPlacements + buildGroundDressing.
   const megaTex = makeDirtTexture(false);
   megaTex.repeat.set(24, 2);
   const mat = new THREE.MeshStandardMaterial({ color: 0xa8845c, roughness: 1, map: megaTex });
-  const strip = (cx, cz, w, l, rotY = 0) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat);
-    m.rotation.x = -Math.PI / 2; m.rotation.z = rotY;
-    m.position.set(cx, -0.01, cz);
+  const W = 9.5;
+  const stripSeg = (x1, z1, x2, z2) => {
+    const dx = x2 - x1, dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(W, len + W), mat);
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.atan2(-dx, -dz);
+    m.position.set((x1 + x2) / 2, -0.01, (z1 + z2) / 2);
     m.receiveShadow = true;
     scene.add(m);
   };
-  const R = 500, W = 9.5;
-  strip(0, -R, R * 2 + W, W); strip(0, R, R * 2 + W, W);
-  strip(-R, 0, W, R * 2 + W); strip(R, 0, W, R * 2 + W);
-  strip(0, 40, R * 2, W);            // đại lộ ngang qua Farm → City/Bayou
-  strip(0, -300, R * 2, W);          // đại lộ phía bắc
-  strip(185, 0, W, R * 2);           // đại lộ dọc City–Grocery–Paris
-  strip(-330, -100, W, 800);         // đại lộ dọc phía tây
-  strip(0, 330, 700, W);             // đại lộ phía nam → Boardwalk
+  // Vành đai: ruins→dungeon→paris→city→bayou→boardwalk→village→railway→
+  // wasteland→forest→arctic→ruins (tâm khu mới, zones.json).
+  for (let i = 0; i < ROAD_RING.length; i++) {
+    const a = ROAD_RING[i], b = ROAD_RING[(i + 1) % ROAD_RING.length];
+    stripSeg(a[0], a[1], b[0], b[1]);
+  }
+  // 5 nhánh từ farm (0,0): ruins/city/boardwalk/wasteland + grocery.
+  for (const [a, b] of ROAD_SPOKES) stripSeg(a[0], a[1], b[0], b[1]);
+  // Ven biển: village→cổng (0,485)→boardwalk.
+  for (const [a, b] of ROAD_COAST) stripSeg(a[0], a[1], b[0], b[1]);
+}
+
+// Phase 2a: dải địa hình đè lên đĩa khu — y cao hơn đĩa (-0.05) nhưng thấp
+// hơn dải đường (-0.01) để đường vẫn đọc được trên cát/tuyết.
+function buildTerrainBands(scene) {
+  const band = (w, l, x, z, y, color) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l),
+      new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+    m.rotation.x = -Math.PI / 2;
+    m.position.set(x, y, z);
+    m.receiveShadow = true;
+    scene.add(m);
+  };
+  band(1300, 160, 0, 570, -0.03, 0x3a8fc0);   // biển z>=490
+  band(1300, 20, 0, 480, -0.035, 0xc9b083);  // cát 470-490 (cổng finale nằm đây)
+  band(1300, 200, 0, -550, -0.04, 0xeef4f8); // tuyết z<-450
 }
 
 // ================= TRANG ĐIỂM MẶT ĐẤT (beauty pass) =================
@@ -327,20 +500,22 @@ function buildGroundDressing(farm) {
   const pathMat = new THREE.MeshStandardMaterial({ color: 0xb08a5a, roughness: 1, map: pathTex });
   flat(57, 3.2, -26, 8.7, 0.006, pathMat);
 
-  // Bờ hồ: đĩa cát quanh hồ (58,54) + mặt nước bổ sung. Model hồ là bồn vuông
-  // lòng chảo, mặt nước gốc nằm sâu -0.13 dưới vành +1.15 nên từ tầm mắt hồ
-  // đọc như "bồn khô" (audit R6). Đĩa cát r=11 ôm chân gò hồ; mặt nước phẳng
-  // 10.8×10.8 ở y=+0.30 nằm trong lòng bồn, dưới vành 0.85m — nhìn là ra hồ.
+  // Bờ hồ: đĩa cát quanh hồ (68,45 — hồ đã dời khỏi (58,54) ở pha 2a,
+  // đĩa cát + mặt nước + lau sậy phải dời theo, nếu không hồ mới trơ
+  // còn chỗ cũ thành "vũng nước ma") + mặt nước bổ sung. Model hồ là bồn
+  // vuông lòng chảo, mặt nước gốc nằm sâu -0.13 dưới vành +1.15 nên từ tầm
+  // mắt hồ đọc như "bồn khô" (audit R6). Đĩa cát r=11 ôm chân gò hồ; mặt
+  // nước phẳng 10.8×10.8 ở y=+0.30 nằm trong lòng bồn, dưới vành 0.85m.
   const sandMat = new THREE.MeshStandardMaterial({ color: 0xc9b083, roughness: 1 });
   const sand = new THREE.Mesh(new THREE.CircleGeometry(11, 44), sandMat);
   sand.rotation.x = -Math.PI / 2;
-  sand.position.set(58, 0.006, 54);
+  sand.position.set(68, 0.006, 45);
   sand.receiveShadow = true;
   farm.add(sand);
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0x2e6da8, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.94,
   });
-  flat(10.8, 10.8, 58, 54, 0.30, waterMat);
+  flat(10.8, 10.8, 68, 45, 0.30, waterMat);
 }
 
 export async function buildWorld(scene, loader) {
@@ -380,6 +555,7 @@ export async function buildWorld(scene, loader) {
     }
   }
   buildMegaRoads(scene);
+  buildTerrainBands(scene);
 
   // ---- Farm Valley lõi ----
   const pad = new THREE.Mesh(new THREE.CircleGeometry(4.4, 36),
@@ -399,8 +575,10 @@ export async function buildWorld(scene, loader) {
   const slugsNeeded = new Set([
     ...PLACEMENTS.map((p) => p.slug), ...roadPlacements().map((p) => p.slug),
     ...fencePlacements().map((p) => p.slug), ...ANIMAL_DEFS.map((a) => a.slug),
+    ...GAP_PLACEMENTS.map((p) => p.slug),
     'grass-tuft', 'bench-01', 'harvest-lantern', 'barrel', 'crate-01', 'flatbed-wagon',
     'cattail-reed-clump', 'reed-marsh-tile',
+    'doric-column', // cổng finale phase 2a (chỉ cột — xem ghi chú dưới)
   ]);
   const masters = {};
   await Promise.all([...slugsNeeded].map(async (slug) => { masters[slug] = await loadMaster(loader, slug); }));
@@ -417,10 +595,68 @@ export async function buildWorld(scene, loader) {
   roadPlacements().forEach((c) => addTo(farm, c, null));
   fencePlacements().forEach((c) => addTo(farm, c, null));
 
-  // ---- V2 beauty: vong lau say quanh bo ho (58,54) ----
+  // ---- Phase 2a: lớp gap (83 item, luôn nạp như farm) ----
+  // Cây ven đường, điểm dừng chân, điểm ngắm cảnh từ gaps.json. Điểm tài
+  // nguyên (12) nằm trong NODE_DEFS của collect.js, không ở đây. Đồng
+  // trống (3) cố tình để trống — không đặt gì.
+  const gapGroup = new THREE.Group();
+  scene.add(gapGroup);
+  GAP_PLACEMENTS.forEach((c) => addTo(gapGroup, c, state.colliders));
+
+  // ---- Phase 2a: cổng finale nhìn thấy được tại (0,485) ----
+  // Chỉ 2 cột doric lệch vuông góc đường ven biển ±4.5m (hướng đi
+  // village→boardwalk ~(0.98,0.19)). Bản đầu có thêm palisade-gate chắn
+  // ngang, nhưng soi ảnh gate thấy nó đọc thành "tường gỗ chắn đường"
+  // (nhìn từ phía bắc) thay vì lối đi — mà finale là LÁI XUYÊN QUA,
+  // nên cổng đặc sẽ gây cảm giác đâm xuyên tường. Cột đôi để lối đi
+  // mở, vẫn là landmark nhìn thấy được; trạng thái đóng/mở là việc
+  // của pha 2b (gameplay). KHÔNG collider — cổng có collider sẽ tự
+  // khóa mình (xem PHYSICS-DESIGN.md).
+  addTo(gapGroup, { slug: 'doric-column', x: -0.84, z: 489.42, size: 6, mode: 'height' }, null);
+  addTo(gapGroup, { slug: 'doric-column', x: 0.84, z: 480.58, size: 6, mode: 'height' }, null);
+
+  // ---- Phase 2b: cổng finale có 2 trạng thái đọc bằng mắt ----
+  // Chưa đủ điều kiện: rào chắn ngang (4 đoạn picket-fence dọc theo đường
+  // nối 2 cột, rotY tính từ hướng cột A→B) + đèn tắt. Đủ điều kiện: rào
+  // ẩn, 2 đèn lồng bên cột sáng lên. KHÔNG collider — xe phải chạy xuyên
+  // qua cổng mới trigger finale được (xem PHYSICS-DESIGN.md).
+  const gateBarrier = new THREE.Group();
+  {
+    const ax = -0.84, az = 489.42, bx = 0.84, bz = 480.58;
+    // Model rào dài trên X; xoay θ để trục X trùng hướng cột A→B:
+    // (cos θ, -sin θ) = (0.187, -0.982) → θ = atan2(0.982, 0.187) ≈ 1.38.
+    const theta = Math.atan2(0.982, 0.187);
+    for (const t of [0.12, 0.37, 0.62, 0.87]) {
+      const g = place(masters['picket-fence'], { slug: 'picket-fence', x: ax + (bx - ax) * t, z: az + (bz - az) * t, rotY: theta, size: 1.18, mode: 'height' });
+      if (g) gateBarrier.add(g);
+    }
+  }
+  gapGroup.add(gateBarrier);
+  const gateLights = [];
+  for (const [lx, lz] of [[-1.7, 489.0], [1.7, 481.0]]) {
+    addTo(gapGroup, { slug: 'harvest-lantern', x: lx, z: lz, size: 1.1, mode: 'height' }, null);
+    const l = new THREE.PointLight(0xffb45c, 0, 13, 1.8);
+    l.position.set(lx, 1.6, lz);
+    scene.add(l);
+    gateLights.push(l);
+  }
+  state.gateVisual = {
+    setOpen(open) {
+      gateBarrier.visible = !open;
+      for (const l of gateLights) l.intensity = open ? 14 : 0;
+    },
+  };
+
+  // ---- Phase 2b: hồ chặn xe (và cả người đi bộ — đi vòng 12m là hợp lý) ----
+  // Model hồ footprint 14m tại (68,45): collider r=6 giữ xe khỏi chạy chìm
+  // dưới mặt nước. Nút tài nguyên quanh hồ vẫn nhặt được (tầm nhặt 2.2m
+  // đo từ tâm nút, nút đặt ngoài vành hồ).
+  state.colliders.push({ x: 68, z: 45, r: 6.0 });
+
+  // ---- V2 beauty: vong lau say quanh bo ho (68,45 — dời theo hồ 2a) ----
   // Vi tri da check bang tinh toan: vong r=8.4-9.4 quanh tam ho, TRÁNH
-  // sector cau phia tay (goc ~180 do, cau o 51.5,54) va sector ben tau
-  // phia nam (goc ~90 do, dock o 58,63.8 cach tam 9.8m). Khoang cach
+  // sector cau phia tay (goc ~180 do, cau o 61.5,45) va sector ben tau
+  // phia nam (goc ~90 do, dock o 68,54.8 cach tam 9.8m). Khoang cach
   // cum gan nhat toi cau >6m, toi dock >4.5m, toi dong lua (44,62) >12m.
   // Khong collider — lau say mem, nguoi choi di xuyen duoc nhu co cao.
   {
@@ -430,8 +666,8 @@ export async function buildWorld(scene, loader) {
       const r = 8.4 + ((i * 37) % 10) / 10; // 8.4..9.3 bien thien tu nhien
       addTo(farm, {
         slug: 'cattail-reed-clump',
-        x: +(58 + Math.cos(a) * r).toFixed(1),
-        z: +(54 + Math.sin(a) * r).toFixed(1),
+        x: +(68 + Math.cos(a) * r).toFixed(1),
+        z: +(45 + Math.sin(a) * r).toFixed(1),
         rotY: deg * 0.7, size: 1.25 + ((i * 13) % 5) * 0.12, mode: 'height',
       }, null);
     });
@@ -440,8 +676,8 @@ export async function buildWorld(scene, loader) {
       const a = deg * Math.PI / 180;
       addTo(farm, {
         slug: 'reed-marsh-tile',
-        x: +(58 + Math.cos(a) * 9.6).toFixed(1),
-        z: +(54 + Math.sin(a) * 9.6).toFixed(1),
+        x: +(68 + Math.cos(a) * 9.6).toFixed(1),
+        z: +(45 + Math.sin(a) * 9.6).toFixed(1),
         rotY: deg, size: 3.2, mode: 'footprint', y: 0.02,
       }, null);
     }
@@ -498,7 +734,7 @@ export async function buildWorld(scene, loader) {
   patch(62, 6, 6, 18);                                       // bãi phế liệu phía đông
   for (let i = 0; i < 40; i++) {                             // vòng quanh bờ cát hồ
     const a = (i / 40) * Math.PI * 2 + rnd() * 0.12, rr = 10.1 + rnd() * 1.7;
-    tuftList.push({ x: 58 + Math.cos(a) * rr, z: 54 + Math.sin(a) * rr, rotY: rnd() * Math.PI * 2, size: 0.35 + rnd() * 0.5 });
+    tuftList.push({ x: 68 + Math.cos(a) * rr, z: 45 + Math.sin(a) * rr, rotY: rnd() * Math.PI * 2, size: 0.35 + rnd() * 0.5 });
   }
   const tuftGroup = scatterInstanced(masters['grass-tuft'], tuftList, 'height');
   if (tuftGroup) { farm.add(tuftGroup); console.log(`[beauty] grass tuft instanced: ${tuftList.length}`); }
@@ -583,8 +819,9 @@ export async function buildWorld(scene, loader) {
           if (bb.min.y < 55) g.position.y += 55 - bb.min.y;
         }
         D.group.add(g);
-        if (it.size >= 5.5 && it.layer !== 'sky' && it.layer !== 'flat') {
-          D.colliderList.push({ x: it.x, z: it.z, r: it.size * 0.42, district: id });
+        const cr = colliderFor(it);
+        if (cr > 0) {
+          D.colliderList.push({ x: it.x, z: it.z, r: cr, district: id });
         }
       }
       console.log(`[stream] Đã dựng khu ${id} (${D.items.length} model)`);

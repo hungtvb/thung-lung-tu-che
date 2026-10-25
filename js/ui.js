@@ -6,9 +6,8 @@ import { STAGES, PAINTS } from './vehicle.js';
 import { TREASURES } from './treasures.js';
 
 const $ = (id) => document.getElementById(id);
-// Icon tai nguyen = art PNG nen trong suot trong assets/icons/ (agent art giao).
-// Moi noi dung icon trong HUD deu la the <img> cung 1 mau nay.
-const RES_ICON = { wood: 'wood', scrap: 'scrap', tire: 'tire', apple: 'apple' };
+// Phase 2c: icon brand v2 (29 icon, da chot) — ten file moi, cung thu muc.
+const RES_ICON = { wood: 'go', scrap: 'sat-vun', tire: 'lop', apple: 'tao' };
 export const iconImg = (name, cls = 'cost-ico') =>
   `<img class="${cls}" src="./assets/icons/${name}.png" alt="" width="19" height="19" onerror="this.style.visibility='hidden'">`;
 
@@ -38,18 +37,40 @@ export class UI {
     this.renderPaints([], PAINTS[0].color);
     $('build-btn').addEventListener('click', () => { if (this.onBuild) this.onBuild(); });
     $('btn-interact').addEventListener('touchstart', (e) => { e.preventDefault(); if (this.onInteract) this.onInteract(); }, { passive: false });
-    // Menu / pause / help
-    const bind = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', () => fn && fn()); };
+    // Menu / pause / help — moi nut menu phat tieng click UI + rung nhe
+    // (audit W10; chi khi co callback onUiClick do main gan).
+    const bind = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', () => {
+      if (this.onUiClick) this.onUiClick();
+      try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) { /* bo qua */ }
+      if (fn) fn();
+    }); };
     bind('btn-continue', () => this.onContinue && this.onContinue());
     bind('btn-newgame', () => this.onNewGame && this.onNewGame());
     bind('btn-newgame2', () => this.onNewGame && this.onNewGame());
     bind('btn-pause', () => this.onPause && this.onPause());
+    bind('btn-pause-x', () => this.onResume && this.onResume());
     bind('btn-resume', () => this.onResume && this.onResume());
+    // Phase 2c (audit F3): nut Goc nhin + So tren HUD (mobile truoc day
+    // khong co; desktop dung phim C/J nhu cu).
+    bind('btn-view', () => this.onToggleView && this.onToggleView());
+    bind('btn-journal-hud', () => this.onJournal && this.onJournal());
+    bind('btn-journal-x', () => { this.showJournal(false); if (this.onJournalClose) this.onJournalClose(); });
     bind('btn-help', () => this.showHelp(true));
     bind('btn-help2', () => this.showHelp(true));
     // V3 Wave 2: nút Sổ khám phá trong menu tạm dừng + nút đóng của sổ.
     bind('btn-journal', () => this.onJournal && this.onJournal());
-    bind('btn-journal-close', () => this.showJournal(false));
+    bind('btn-journal-close', () => { this.showJournal(false); if (this.onJournalClose) this.onJournalClose(); });
+    // Phase 2b: nút "Mùa mới" trong pause menu + nút "Cất vào kho" trong bảng gara.
+    bind('btn-season', () => this.onSeason && this.onSeason());
+    bind('store-btn', () => this.onStore && this.onStore());
+    // Phase 2b: bấm vào hàng nhiệm vụ trong Sổ = chọn nhiệm vụ đang làm
+    // (cột sáng chỉ về nhiệm vụ đó). Ủy quyền click trên #journal-list vì
+    // renderJournal vẽ lại innerHTML mỗi lần mở sổ.
+    const jl = $('journal-list');
+    if (jl) jl.addEventListener('click', (e) => {
+      const row = e.target.closest('.journal-row');
+      if (row && row.dataset.quest && this.onQuestSelect) this.onQuestSelect(row.dataset.quest);
+    });
     bind('btn-help-close', () => this.showHelp(false));
     bind('btn-sound', () => this.onToggleSound && this.onToggleSound());
     // Thanh truot FOV trong pause menu: 'input' ap dung ngay (khong luu),
@@ -71,6 +92,9 @@ export class UI {
     };
     vbind('btn-gas', 'KeyW');
     vbind('btn-brake', 'KeyS');
+    // Phase 2b: nút rẽ mobile — trước 2b xe mobile chỉ có GA/PHANH nên chỉ chạy thẳng.
+    vbind('btn-left', 'KeyA');
+    vbind('btn-right', 'KeyD');
     // V3 Wave 3: nút CHẠY mobile — giữ để chạy nhanh (tương đương giữ
     // Shift trên desktop), thả ra về tốc độ thường. _joyPlayer chỉ có sau
     // enableTouch nên handler phải guard null.
@@ -112,13 +136,34 @@ export class UI {
     if (el.textContent !== text) el.textContent = text;
   }
 
+  // Phase 2b: đếm balo (X/12) + báo ngày/đêm (chức năng, style hiện tại;
+  // pha 2c restyle theo mockup đã duyệt).
+  setBackpack(pack, cap) {
+    const el = $('inv-pack');
+    if (el) el.textContent = `${pack}/${cap}`;
+  }
+  setDayNight(isNight) {
+    const el = $('daynight');
+    if (!el) return;
+    el.textContent = isNight ? 'Đêm' : 'Ngày';
+    el.classList.toggle('night', !!isNight);
+  }
+  // Nút E mobile nhấp nháy khi đang trong tầm tương tác (thay chữ hướng dẫn).
+  setInteractPulse(on) {
+    const el = $('btn-interact');
+    if (el) el.classList.toggle('pulse', !!on);
+  }
+
   // V3 Wave 2: vẽ lại bảng màu sơn — màu gốc luôn mở, màu vật phẩm khu
   // chỉ mở khi key khu đã tìm (unlockedKeys: mảng key). Màu đang chọn giữ
   // theo selectedColor (để đồng bộ sau khi load save).
-  renderPaints(unlockedKeys, selectedColor) {
+  // Phase 2b: extraColors = màu giữ lại qua "Mùa mới" (treasure đã reset
+  // nhưng màu sơn vẫn mở — mở theo màu, không theo key).
+  renderPaints(unlockedKeys, selectedColor, extraColors) {
     const wrap = $('swatches');
     if (!wrap) return;
     const unlocked = new Set(unlockedKeys || []);
+    const extra = new Set(extraColors || []);
     wrap.querySelectorAll('.swatch').forEach((el) => el.remove());
     const label = wrap.querySelector('span');
     const mk = (paint, locked, hint) => {
@@ -135,7 +180,7 @@ export class UI {
     const nameAnchor = $('swatch-name');
     for (const p of PAINTS) wrap.insertBefore(mk(p, false, ''), nameAnchor);
     for (const t of TREASURES) {
-      wrap.insertBefore(mk(t.paint, !unlocked.has(t.key), `Tìm ${t.name} ở ${t.district} để mở màu này`), nameAnchor);
+      wrap.insertBefore(mk(t.paint, !unlocked.has(t.key) && !extra.has(t.paint.color), `Tìm ${t.name} ở ${t.district} để mở màu này`), nameAnchor);
     }
     const nameEl = $('swatch-name');
     if (nameEl) {
@@ -160,9 +205,20 @@ export class UI {
     if (!list) return;
     list.innerHTML = rows.map((r) => {
       const dot = r.paintColor ? `<span class="j-dot" style="background:#${r.paintColor.toString(16).padStart(6, '0')}"></span>` : '<span class="j-dot j-dot-none"></span>';
-      const state = r.found === null ? (r.visited ? 'Đã tới' : 'Chưa tới') : (r.found ? 'Đã tìm' : 'Chưa tìm');
-      const cls = r.found === true || (r.found === null && r.visited) ? 'done' : 'todo';
-      return `<div class="journal-row">${dot}<div class="j-main"><b>${r.district}</b><span class="j-sub">${r.treasure}</span></div><span class="j-state ${cls}">${state}</span></div>`;
+      // Phase 2b: hàng nhiệm vụ — bấm để chọn (cột sáng chỉ về nhiệm vụ đó).
+      // Trạng thái tem: done = đã có tem, active = đang làm, todo = chưa làm.
+      let state, cls;
+      if (r.questId) {
+        state = r.questState === 'done' ? 'Đã có tem' : (r.questState === 'active' ? 'Đang làm' : 'Chưa làm');
+        cls = r.questState === 'done' ? 'done' : (r.questState === 'active' ? 'active' : 'todo');
+      } else {
+        state = r.found === null ? (r.visited ? 'Đã tới' : 'Chưa tới') : (r.found ? 'Đã tìm' : 'Chưa tìm');
+        cls = r.found === true || (r.found === null && r.visited) ? 'done' : 'todo';
+      }
+      const sel = r.selected ? ' sel' : '';
+      const questAttr = r.questId ? ` data-quest="${r.questId}"` : '';
+      const questLine = r.questTitle ? `<span class="j-sub">Nhiệm vụ: ${r.questTitle}</span>` : '';
+      return `<div class="journal-row${sel}"${questAttr}>${dot}<div class="j-main"><b>${r.district}</b><span class="j-sub">${r.treasure}</span>${questLine}</div><span class="j-state ${cls}">${state}</span></div>`;
     }).join('');
   }
 
@@ -222,12 +278,21 @@ export class UI {
   setVignette(on) { $('vignette').style.opacity = on ? '1' : '0'; }
 
   showStartMenu(hasSaveData) {
+    // Phase 2c (mockup): menu la canh game thuan — an HUD chrome khi menu
+    // mo (truoc day HUD lot qua overlay mo, nhin roi: chip + pill + minimap
+    // chen cung logo/nut menu).
+    const hud = $('hud');
+    if (hud) hud.classList.add('hidden');
     $('btn-continue').classList.toggle('hidden', !hasSaveData);
     // Khong co save thi "Choi moi" la nut chinh — to mau primary cho de thay
     $('btn-newgame').classList.toggle('primary', !hasSaveData);
     $('start-menu').classList.remove('hidden');
   }
-  hideStartMenu() { $('start-menu').classList.add('hidden'); }
+  hideStartMenu() {
+    $('start-menu').classList.add('hidden');
+    const hud = $('hud');
+    if (hud) hud.classList.remove('hidden');
+  }
   showPause(on) { $('pause-menu').classList.toggle('hidden', !on); }
   showHelp(on) { $('help-overlay').classList.toggle('hidden', !on); }
   setSoundLabel(on) { const b = $('btn-sound'); if (b) b.textContent = `Âm thanh: ${on ? 'Bật' : 'Tắt'}`; }
@@ -244,18 +309,35 @@ export class UI {
     el.classList.toggle('hidden', !on);
     const dt = $('drive-touch');
     if (dt) dt.classList.toggle('hidden', !on);
+    // Phase 2c (mockup + audit O5): khi lai, an joystick/CHAY (touch-ui)
+    // va nut Goc nhin + So (hud) — chi con GA/PHANH + E-xuong-xe + pause.
+    const tu = $('touch-ui');
+    if (tu) tu.classList.toggle('driving', !!on);
+    const hud = $('hud');
+    if (hud) hud.classList.toggle('driving', !!on);
     if (on) {
       $('speed-val').textContent = String(Math.round(kmh));
       $('speed-fill').style.width = `${Math.min(100, Math.abs(kmh) / 43 * 100)}%`;
     }
   }
 
-  // Bang lap rap: hien khi dung gan pad. vehicle.stage 0..4, inv = tui do hien tai
-  showBuildPanel(vehicle, inv) {
+  // Bang lap rap: hien khi dung gan pad. vehicle.stage 0..4, inv = tui do
+  // hien tai (balo), store = kho gara. Phase 2b: chi phí tính balo + kho.
+  showBuildPanel(vehicle, inv, store) {
     const panel = $('build-panel');
     if (panel.classList.contains('hidden') && this.onBuildPanel) this.onBuildPanel(true);
     panel.classList.remove('hidden');
+    // Phase 2c (audit 3.5): sheet Gara mo tren cam ung thi an nut E + CHAY
+    // (nut noi trong sheet da bam duoc, nut noi de len sheet) — giu
+    // joystick de di ra khoi gara (sheet tu dong khi roi pad).
+    const tu = $('touch-ui');
+    if (tu) tu.classList.add('build-open');
     const stageEl = $('build-stage'), costEl = $('build-cost'), missEl = $('build-missing');
+    const storeEl = $('build-store'), storeBtn = $('store-btn');
+    if (storeEl) {
+      const s = store || {};
+      storeEl.textContent = `Kho gara: Gỗ ${s.wood || 0} - Sắt vụn ${s.scrap || 0} - Lốp ${s.tire || 0} - Táo ${s.apple || 0}`;
+    }
     if (vehicle.stage >= 4) {
       stageEl.textContent = 'Xe đã hoàn thiện';
       costEl.innerHTML = `Màu sơn: <b>${vehicle.paint.name}</b> - Bấm <b>E</b> gần xe để lên xe dạo một vòng hoàng hôn.`;
@@ -263,13 +345,14 @@ export class UI {
       $('swatches').classList.add('hidden');
       $('build-btn').disabled = true;
       $('build-btn').textContent = 'Đã lắp xong';
+      if (storeBtn) storeBtn.disabled = true;
       return;
     }
     const st = STAGES[vehicle.stage];
     stageEl.textContent = `Giai đoạn ${vehicle.stage + 1}/4 - ${st.name}`;
-    const chk = vehicle.canAfford(inv);
+    const chk = vehicle.canAfford(inv, store);
     costEl.innerHTML = `<i>${st.desc}</i><br>` + Object.entries(st.cost).map(([k, v]) => {
-      const have = inv[k] || 0;
+      const have = (inv[k] || 0) + ((store && store[k]) || 0);
       const ok = have >= v;
       const ico = RES_ICON[k] ? iconImg(RES_ICON[k]) : '';
       return `<span class="${ok ? 'ok' : 'lack'}">${ico}<span class="cdot ${ok ? 'ok' : 'lack'}"></span>${RES_LABEL[k]}: ${have}/${v}${ok ? ' - Đủ' : ' - Thiếu'}</span>`;
@@ -279,20 +362,27 @@ export class UI {
     const btn = $('build-btn');
     btn.disabled = !chk.ok;
     btn.textContent = chk.ok ? `Lắp ráp: ${st.name} (E)` : 'Chưa đủ vật liệu';
+    if (storeBtn) {
+      const pack = ['wood', 'scrap', 'tire', 'apple'].reduce((s, k) => s + (inv[k] || 0), 0);
+      storeBtn.disabled = pack <= 0;
+    }
   }
   hideBuildPanel() {
     const panel = $('build-panel');
     if (!panel.classList.contains('hidden') && this.onBuildPanel) this.onBuildPanel(false);
     panel.classList.add('hidden');
+    const tu = $('touch-ui');
+    if (tu) tu.classList.remove('build-open');
   }
 
   enableTouch(player) {
     $('touch-ui').classList.remove('hidden');
     this._joyPlayer = player;
-    $('start-tip').classList.add('hidden');
+    // Phase 2b: joystick pulse lần chạm đầu (thay chữ hướng dẫn).
+    const joy = $('joystick');
+    if (joy && !this._joyPulsed) joy.classList.add('pulse');
   }
-  showStartTip() { if (!this._joyPlayer) $('start-tip').classList.remove('hidden'); }
-  hideStartTip() { $('start-tip').classList.add('hidden'); }
+  // (start-tip đã gỡ hẳn ở Phase 2b — tutorial không chữ, xem main.js.)
 
   _bindJoystick() {
     const joy = $('joystick'), knob = $('joy-knob');
@@ -300,6 +390,7 @@ export class UI {
     let id = null;
     const setKnob = (dx, dy) => { knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; };
     const handle = (t) => {
+      if (!this._joyPulsed) { this._joyPulsed = true; joy.classList.remove('pulse'); }
       const r = joy.getBoundingClientRect();
       let dx = t.clientX - (r.left + r.width / 2);
       let dy = t.clientY - (r.top + r.height / 2);

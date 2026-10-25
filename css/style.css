@@ -1,10 +1,14 @@
-/* Thung Lũng Tự Chế V2C — Huong C: toi gian dam chim, HUD an/hien.
-   Font: Baloo 2 (display) + Nunito (body) self-host trong css/fonts.css.
+/* Thung Lũng Tự Chế V4 — Huong C: toi gian dam chim, HUD an/hien.
+   Font: ThungLung v2 (500 text / 700 display) self-host trong css/fonts.css.
+   Khung panel game (pha 2c, theo mockup da duyet): nen go toi #2b1d12,
+   vien 3px vang cat, bo 20-24px, KHONG blur — het kieu "the web" cua V3. */
    Palette am chill: nau go + kem + vang cat tren nen toi mo nhe, bo tron lon. */
 * { margin: 0; padding: 0; box-sizing: border-box; }
-html, body { width: 100%; height: 100%; overflow: hidden; background: #16241a;
-  font-family: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff7e6; }
-h1, h2, .baloo { font-family: "Baloo 2", "Nunito", system-ui, sans-serif; }
+html, body { width: 100%; height: 100dvh; overflow: hidden; background: #16241a; overscroll-behavior: none;
+  font-family: "ThungLung", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #fff7e6; }
+body { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+#game canvas { touch-action: none; }
+h1, h2, .baloo { font-family: "ThungLung", "ThungLung", system-ui, sans-serif; }
 #game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 .hidden { display: none !important; }
 button { font-family: inherit; }
@@ -12,133 +16,188 @@ button { font-family: inherit; }
 /* ---------- Loading ---------- */
 #loading { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
   background: linear-gradient(180deg, #8ec9e8 0%, #cfe8c9 55%, #7fae6a 100%); }
-.load-card { text-align: center; background: rgba(59, 42, 28, .66); padding: 34px 46px; border-radius: 22px;
-  border: 2px solid rgba(255, 213, 140, .55); box-shadow: 0 18px 50px rgba(46, 30, 12, .35); max-width: 90vw; }
-.load-card h1 { font-family: "Baloo 2", sans-serif; font-weight: 800; font-size: 34px; letter-spacing: .5px; margin-bottom: 6px; color: #ffe9b8; }
-.load-sub { opacity: .9; font-weight: 600; margin-bottom: 18px; }
+.load-card { text-align: center; background: rgba(43, 29, 18, .92); padding: 34px 46px; border-radius: 22px;
+  border: 3px solid rgba(255, 207, 77, .8); box-shadow: 0 18px 50px rgba(20, 12, 4, .55), inset 0 1px 0 rgba(255,247,230,.12); max-width: 90vw; }
+.load-card h1 { font-family: "ThungLung", sans-serif; font-weight: 700; font-size: 34px; letter-spacing: .5px; margin-bottom: 6px; color: #ffe9b8; }
+.load-sub { opacity: .9; font-weight: 500; margin-bottom: 18px; }
 .load-bar { width: 300px; max-width: 70vw; height: 13px; border-radius: 8px; background: rgba(255,247,230,.25);
   overflow: hidden; margin: 0 auto 10px; }
 #load-fill { height: 100%; width: 0%; border-radius: 8px; background: linear-gradient(90deg, #ffcf4d, #ff9d5c); transition: width .25s ease; }
-#load-pct { font-family: "Baloo 2", sans-serif; font-weight: 700; font-size: 18px; }
-.load-note { margin-top: 8px; font-size: 12.5px; font-weight: 600; color: #ffd98f; min-height: 16px; }
+#load-pct { font-family: "ThungLung", sans-serif; font-weight: 700; font-size: 18px; }
+.load-note { margin-top: 8px; font-size: 12.5px; font-weight: 500; color: #ffd98f; min-height: 16px; }
 
 /* ---------- HUD chung ---------- */
 #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
-.panel { background: rgba(59, 42, 28, .58); border: 1.5px solid rgba(255, 213, 140, .38); border-radius: 18px;
-  box-shadow: 0 10px 28px rgba(30, 19, 8, .30); backdrop-filter: blur(6px); }
+.panel { background: rgba(43, 29, 18, .92); border: 3px solid rgba(255, 207, 77, .8); border-radius: 20px;
+  box-shadow: 0 14px 34px rgba(20, 12, 4, .50), inset 0 1px 0 rgba(255,247,230,.12); }
 
 /* Co che an/hien huong C: hud.js them .hud-fade + toggle .hud-off */
 .hud-fade { transition: opacity .6s ease; }
 .hud-off { opacity: 0 !important; pointer-events: none !important; }
 
-#inv { position: absolute; top: 14px; left: 14px; padding: 10px 15px; font-size: 15px; font-weight: 700; min-width: 158px; border-radius: 18px; }
-.inv-row { display: flex; align-items: center; gap: 9px; padding: 2.5px 0; }
-.inv-row b { margin-left: auto; font-family: "Baloo 2", sans-serif; color: #ffcf4d; font-size: 18px; min-width: 26px; text-align: right; }
+/* Phase 2c (mockup): tui do = 1 hang chip ngang, khong con the 4 hang.
+   Chip nen vang sang (icon toi lop/lai-xe/banh-xe doc ro tren nen sang);
+   nhan chu (ten tai nguyen) an, chi giu icon + so — rieng chip Balo giu
+   chu "Balo" vi "0/12" dung mot minh kho hieu. */
+#inv { position: absolute; top: calc(env(safe-area-inset-top) + 10px); left: calc(env(safe-area-inset-left) + 12px);
+  display: flex; gap: 8px; background: none; border: none; box-shadow: none; padding: 0; }
+.inv-row { display: flex; align-items: center; gap: 5px; padding: 4px 10px 4px 7px; font-size: 0;
+  background: #ffe9b8; border: 2px solid #3E2723; border-radius: 999px; box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+.inv-row.pack-row { font-size: 13px; font-weight: 700; color: #40260a; }
+.inv-row b { font-family: "ThungLung", sans-serif; color: #6b3f12; font-size: 16px; min-width: 20px; text-align: right; }
 .inv-ico { width: 27px; height: 27px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.35)); }
 .inv-row.bump { animation: bump .35s ease; }
 @keyframes bump { 30% { transform: scale(1.08); } }
 
-#topbar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); text-align: center; width: min(460px, 58vw); }
-#quest-panel { padding: 9px 18px 10px; }
+#topbar { position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%); text-align: center; width: min(420px, 52vw); }
+#quest-panel { padding: 9px 18px 10px; border-radius: 20px 20px 0 0; border-bottom: none; }
 #quest-panel.quest-collapsed { display: none; }
 #quest-head { display: flex; align-items: center; gap: 8px; justify-content: center; }
 #quest-flag { width: 22px; height: 22px; object-fit: contain; }
-#quest-title { font-family: "Baloo 2", sans-serif; font-weight: 700; letter-spacing: .6px; font-size: 16px; color: #ffcf4d; }
+#quest-title { font-family: "ThungLung", sans-serif; font-weight: 700; letter-spacing: .6px; font-size: 16px; color: #ffcf4d; }
 #explore-count { font-size: 11.5px; font-weight: 700; opacity: .85; margin-left: 4px; }
-#objective { font-size: 13.5px; font-weight: 600; margin-top: 2px; line-height: 1.35; }
-#quest-progress { font-size: 12.5px; font-weight: 800; color: #ffe9b8; margin-top: 2px; min-height: 15px; }
+#objective { font-size: 13.5px; font-weight: 500; margin-top: 2px; line-height: 1.35; }
+#quest-progress { font-size: 12.5px; font-weight: 700; color: #ffe9b8; margin-top: 2px; min-height: 15px; }
 #stage-dots { display: flex; gap: 6px; justify-content: center; margin-top: 5px; }
 #stage-dots .dot { width: 26px; height: 6px; background: rgba(255,247,230,.25); border-radius: 4px; }
 #stage-dots .dot.done { background: #9fe08a; }
 #stage-dots .dot.cur { background: #ffcf4d; animation: pulse-dot 1.4s ease-in-out infinite; }
 @keyframes pulse-dot { 50% { opacity: .45; } }
-/* Compass: dai manh MO thuong truc (ghost) — phan tu the gioi chi duong duy nhat con lai khi HUD an */
-#compass { display: block; margin: 6px auto 0; width: min(360px, 52vw); height: 30px; border-radius: 10px;
-  opacity: .62; }
+/* Compass: dai manh MO thuong truc (ghost) — phan tu the gioi chi duong duy nhat con lai khi HUD an.
+   Phase 2c: la ban kieu game gan LIEN duoi banner quest thanh 1 khoi
+   (vien vang, khong thanh xam roi). Chu B/D/N/T — B = Bac, N = Nam
+   (mockup cu ghi N/D/N/T do lap N o ca Bac lan Nam, da sua). */
+#compass { display: block; margin: -2px auto 0; width: min(360px, 52vw); height: 30px;
+  border: 3px solid rgba(255, 207, 77, .8); border-top: none; border-radius: 0 0 18px 18px;
+  opacity: .92; }
 #quest-pill { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 3px 12px 4px;
   background: rgba(59, 42, 28, .45); border: 1px solid rgba(255, 213, 140, .30); border-radius: 999px;
-  font-size: 12px; font-weight: 800; color: #ffe9b8; opacity: .85; }
+  font-size: 12px; font-weight: 700; color: #ffe9b8; opacity: .85; }
 .pill-ico { width: 16px; height: 16px; object-fit: contain; }
-#version { margin-top: 5px; font-size: 10.5px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; opacity: .65;
-  text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+/* Phase 2c (mockup): bo dong version khoi HUD — version chi con o chan menu. */
 
-#minimap-wrap { position: absolute; top: 14px; right: 74px; width: 120px; height: 120px; pointer-events: none; }
-#minimap { width: 120px; height: 120px; border-radius: 50%; }
+#minimap-wrap { position: absolute; top: calc(env(safe-area-inset-top) + 10px); right: calc(env(safe-area-inset-right) + 12px); width: 120px; height: 120px; pointer-events: none; }
+#minimap { width: 120px; height: 120px; border-radius: 50%; border: 3px solid rgba(255, 207, 77, .8); box-sizing: border-box; }
 
-#hud-btns { position: absolute; top: 14px; right: 14px; display: flex; flex-direction: column; gap: 8px; pointer-events: auto; }
-.hud-btn { width: 42px; height: 42px; border-radius: 50%; cursor: pointer; padding: 0;
-  border: 2px solid #3E2723; color: #fdf3d8; font-family: "Baloo 2", sans-serif; font-weight: 800; font-size: 15px;
-  background: radial-gradient(circle at 32% 28%, #b57a40, #8a5a2b 72%); box-shadow: 0 3px 8px rgba(0,0,0,.35); }
+/* Phase 2c (mockup + audit F2/F3): hang nut NGANG duoi minimap, moi nut
+   48px (chuan cham toi thieu), them nut Goc nhin + So. Cum nay KHONG
+   thuoc nhom HUD tu an (hud.js da go khoi fadeEls) nen bam 1 lan an ngay
+   ca khi HUD dang an. Khi lai xe, nut Goc nhin + So an (class .driving). */
+#hud-btns { position: absolute; top: calc(env(safe-area-inset-top) + 142px); right: calc(env(safe-area-inset-right) + 12px); display: flex; flex-direction: row; gap: 8px; pointer-events: auto; }
+.hud-btn { width: 48px; height: 48px; border-radius: 50%; cursor: pointer; padding: 0;
+  border: 2px solid #3E2723; color: #fdf3d8; font-family: "ThungLung", sans-serif; font-weight: 700; font-size: 15px;
+  background: radial-gradient(circle at 32% 28%, #b57a40, #8a5a2b 72%); box-shadow: 0 3px 8px rgba(0,0,0,.35);
+  display: flex; align-items: center; justify-content: center; }
+.hud-btn img { width: 30px; height: 30px; object-fit: contain; }
 .hud-btn:hover { transform: scale(1.07); }
-.hud-btn:active { transform: scale(.96); }
+.hud-btn:active { transform: scale(.93); }
+#hud.driving .hud-btn-view, #hud.driving .hud-btn-journal { display: none; }
 #saved-indicator { position: absolute; top: 108px; right: 10px; display: flex; align-items: center; gap: 5px;
-  font-size: 11.5px; font-weight: 800; letter-spacing: .4px;
+  font-size: 11.5px; font-weight: 700; letter-spacing: .4px;
   background: rgba(59, 42, 28, .66); border: 1px solid rgba(159,224,138,.55); color: #bdeea6;
   padding: 4px 10px 4px 6px; border-radius: 999px; }
 .saved-ico { width: 18px; height: 18px; object-fit: contain; }
 
 #waypoint-label { position: fixed; z-index: 11; transform: translate(-50%, -130%); pointer-events: none;
   background: rgba(59, 42, 28, .85); border: 1.5px solid #ffcf4d; color: #ffe9b8;
-  font-family: "Baloo 2", sans-serif; font-size: 14px; font-weight: 700;
+  font-family: "ThungLung", sans-serif; font-size: 14px; font-weight: 700;
   padding: 5px 13px; border-radius: 999px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
 #edge-arrow { position: fixed; z-index: 11; width: 30px; height: 30px; pointer-events: none; opacity: .95; }
 #edge-arrow svg { width: 30px; height: 30px; filter: drop-shadow(0 2px 5px rgba(0,0,0,.6)); }
 
-#drive-hud { position: absolute; right: 16px; bottom: 118px; padding: 10px 16px 12px; text-align: center; min-width: 118px; }
-.drive-ico { width: 34px; height: 34px; object-fit: contain; }
-#speed-val { font-family: "Baloo 2", sans-serif; font-size: 34px; font-weight: 800; line-height: 1; color: #ffcf4d; }
-#speed-unit { font-size: 11px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; opacity: .85; }
-.speed-bar { height: 7px; background: rgba(255,247,230,.20); border-radius: 4px; margin-top: 7px; overflow: hidden; }
+/* Phase 2c (mockup): dong ho toc do TRON 104px, nam TREN cum GA/PHANH,
+   cach cum nut >=12px (audit O3: ban cu de 11px). */
+#drive-hud { position: absolute; right: 16px; bottom: 118px; width: 104px; height: 104px; border-radius: 50%;
+  padding: 0; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.drive-ico { width: 24px; height: 24px; object-fit: contain; }
+#speed-val { font-family: "ThungLung", sans-serif; font-size: 30px; font-weight: 700; line-height: 1; color: #ffcf4d; }
+#speed-unit { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; opacity: .85; }
+.speed-bar { height: 6px; width: 56px; background: rgba(255,247,230,.20); border-radius: 4px; margin-top: 4px; overflow: hidden; }
 #speed-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #9fe08a, #ffcf4d, #ff9d5c); transition: width .12s linear; }
 
 #prompt { position: absolute; left: 50%; bottom: 21%; transform: translateX(-50%);
   background: rgba(59, 42, 28, .85); border: 1.5px solid rgba(255, 207, 77, .65); color: #ffe9b8;
-  padding: 9px 22px; border-radius: 999px; font-size: 15.5px; font-weight: 800; white-space: nowrap;
+  padding: 9px 22px; border-radius: 999px; font-size: 15.5px; font-weight: 700; white-space: nowrap;
   animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: translateX(-50%) scale(1.03); } }
 
-#toast { position: absolute; left: 50%; top: 24%; transform: translateX(-50%); text-align: center;
-  font-family: "Baloo 2", sans-serif; font-size: clamp(19px, 3.2vw, 29px); font-weight: 700; color: #ffe3b3;
+/* Phase 2c (audit O1): toast ve vung rieng y ~32%, khong de la ban/pill/quest. */
+#toast { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); text-align: center;
+  font-family: "ThungLung", sans-serif; font-size: clamp(19px, 3.2vw, 29px); font-weight: 700; color: #ffe3b3;
   text-shadow: 0 2px 14px rgba(120, 50, 0, .75); animation: toastIn 1s ease; max-width: 90vw; }
 @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(14px); } }
 
-#start-tip { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
-  background: rgba(59, 42, 28, .6); padding: 8px 18px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; }
 #vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 2s ease;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 110, 40, .28) 100%); }
 
 /* ---------- Build panel ---------- */
-#build-panel { position: absolute; right: 14px; top: 152px; width: 294px; max-width: calc(100vw - 28px);
+/* Phase 2c (mockup): bang 340px ben phai, tu y 220 (duoi cum minimap/nut),
+   khong che nhan vat/xe o giua-trai. */
+#build-panel { position: absolute; right: 14px; top: 220px; width: 340px; max-width: calc(100vw - 28px);
   padding: 16px 19px; pointer-events: auto; }
-#build-panel h2 { font-family: "Baloo 2", sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 8px; color: #ffe9b8; display: flex; align-items: center; gap: 8px; }
-#build-stage { font-weight: 800; color: #ffcf4d; margin-bottom: 6px; }
-#build-cost { font-size: 14px; font-weight: 600; line-height: 1.65; }
+#build-panel h2 { font-family: "ThungLung", sans-serif; font-size: 18px; font-weight: 700; margin-bottom: 8px; color: #ffe9b8; display: flex; align-items: center; gap: 8px; }
+#build-stage { font-weight: 700; color: #ffcf4d; margin-bottom: 6px; }
+#build-cost { font-size: 14px; font-weight: 500; line-height: 1.65; }
 #build-cost .ok { color: #bdeea6; } #build-cost .lack { color: #ffb59d; }
 #build-cost .cost-ico { width: 19px; height: 19px; object-fit: contain; vertical-align: -4px; margin-right: 5px; }
 .cdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .cdot.ok { background: #9fe08a; } .cdot.lack { background: #ff7a5c; }
 #build-missing { font-size: 13px; font-weight: 700; color: #ffb59d; min-height: 18px; margin-top: 4px; }
 #swatches { display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; font-size: 13.5px; font-weight: 700; flex-wrap: wrap; }
-.swatch { width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid rgba(255,247,230,.4); cursor: pointer; }
+.swatch { width: 44px; height: 44px; border-radius: 50%; border: 2.5px solid rgba(255,247,230,.4); cursor: pointer; }
+.swatch:active { transform: scale(.93); }
 .swatch.sel { border-color: #fff; transform: scale(1.15); box-shadow: 0 0 10px rgba(255,255,255,.6); }
-#swatch-name { font-weight: 800; }
-#build-btn { margin-top: 12px; width: 100%; padding: 12px; border: 2px solid #3E2723; border-radius: 14px; cursor: pointer;
-  font-family: "Baloo 2", sans-serif; font-size: 16.5px; font-weight: 700; color: #40260a;
+#swatch-name { font-weight: 700; }
+#build-btn { margin-top: 12px; width: 100%; padding: 15px; border: 2px solid #3E2723; border-radius: 14px; cursor: pointer;
+  font-family: "ThungLung", sans-serif; font-size: 16.5px; font-weight: 700; color: #40260a;
   background: linear-gradient(180deg, #ffcf4d, #ffb84d); box-shadow: 0 4px 14px rgba(0,0,0,.3); }
 #build-btn:hover:not(:disabled) { filter: brightness(1.06); }
 #build-btn:disabled { filter: grayscale(.7); opacity: .55; cursor: default; }
 #build-btn:active:not(:disabled) { transform: translateY(1px); }
-.build-hint { font-size: 12.5px; font-weight: 600; opacity: .85; margin-top: 9px; }
+/* Phase 2b (chức năng, style hiện tại — pha 2c restyle): nút cất kho
+   dùng đúng kiểu nút lắp; dòng kho gara; báo ngày/đêm trong quest-panel. */
+#store-btn { margin-top: 8px; width: 100%; padding: 10px; border: 2px solid #3E2723; border-radius: 14px; cursor: pointer;
+  font-family: "ThungLung", sans-serif; font-size: 15.5px; font-weight: 700; color: #40260a;
+  background: linear-gradient(180deg, #ffe9a8, #ffcf4d); box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+#store-btn:hover:not(:disabled) { filter: brightness(1.06); }
+#store-btn:disabled { filter: grayscale(.7); opacity: .55; cursor: default; }
+#store-btn:active:not(:disabled) { transform: translateY(1px); }
+#build-store { font-size: 13px; font-weight: 700; margin-top: 8px; }
+#daynight { font-size: 13px; font-weight: 700; margin-top: 2px; color: #ffe9a8; }
+#daynight.night { color: #9db8ff; }
+.build-hint { font-size: 12.5px; font-weight: 500; opacity: .85; margin-top: 9px; }
 
 /* ---------- Menus ---------- */
+/* Phase 2c (mockup + audit F1/O6): overlay nen toi .78 KHONG blur (het lo
+   HUD mo phia sau); the co max-height + cuon trong, khong bao gio tran
+   man hinh — nut Dong luon toi duoc. */
 .overlay { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
-  background: rgba(24, 16, 8, .5); backdrop-filter: blur(3px); }
+  background: rgba(24, 16, 8, .78); }
 .menu-ico { object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); margin-bottom: 4px; }
-.menu-card { text-align: center; padding: 32px 40px; max-width: min(540px, 92vw); pointer-events: auto; border-radius: 24px; }
-.menu-card h1 { font-family: "Baloo 2", sans-serif; font-weight: 800; font-size: 38px; letter-spacing: .5px; margin-bottom: 8px; color: #ffe9b8; }
-.menu-card h2 { font-family: "Baloo 2", sans-serif; font-weight: 800; font-size: 27px; letter-spacing: .5px; margin-bottom: 12px; color: #ffe9b8; }
-.menu-sub { opacity: .92; font-size: 14.5px; font-weight: 600; line-height: 1.55; margin-bottom: 16px; }
-.menu-btn { display: block; width: 100%; margin: 9px 0; padding: 13px; font-family: "Baloo 2", sans-serif; font-size: 17px; font-weight: 700;
+.menu-card { position: relative; text-align: center; padding: 32px 40px; max-width: min(540px, 92vw); pointer-events: auto; border-radius: 24px;
+  max-height: calc(100dvh - 48px); overflow-y: auto; }
+/* Nut x 48px goc phai tren cua panel (pause + So) — luon thay, luon bam duoc. */
+.panel-x { position: absolute; top: 10px; right: 10px; width: 48px; height: 48px; border-radius: 50%; cursor: pointer;
+  border: 2px solid #3E2723; background: radial-gradient(circle at 32% 28%, #b57a40, #8a5a2b 72%);
+  color: #fdf3d8; font-family: "ThungLung", sans-serif; font-size: 24px; font-weight: 700; line-height: 1;
+  box-shadow: 0 3px 8px rgba(0,0,0,.35); z-index: 2; }
+.panel-x:active { transform: scale(.93); }
+/* Nut Dong cua bang Huong dan: sticky day panel (audit F1) — cuon bao nhieu
+   van thay nut. */
+#btn-help-close { position: sticky; bottom: 0; z-index: 2; }
+/* Phase 2c (mockup): menu chinh KHONG modal giua — toan man hinh la canh
+   game, logo 1/3 tren, cum nut go 1/3 duoi. Overlay menu rieng: mo nhe
+   de thay canh, khong toi .78 nhu menu con. */
+#start-menu { background: linear-gradient(180deg, rgba(24, 16, 8, .10), rgba(24, 16, 8, .55)); }
+#start-menu .menu-card { background: transparent; border: none; box-shadow: none;
+  max-height: none; overflow: visible; height: 100dvh; max-width: min(520px, 92vw);
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 11vh 24px 9vh; }
+#start-menu .menu-btn { padding: 16px; font-size: 19px; }
+.menu-card h1 { font-family: "ThungLung", sans-serif; font-weight: 700; font-size: 38px; letter-spacing: .5px; margin-bottom: 8px; color: #ffe9b8; }
+.menu-card h2 { font-family: "ThungLung", sans-serif; font-weight: 700; font-size: 27px; letter-spacing: .5px; margin-bottom: 12px; color: #ffe9b8; }
+.menu-sub { opacity: .92; font-size: 14.5px; font-weight: 500; line-height: 1.55; margin-bottom: 16px; }
+.menu-btn { display: block; width: 100%; margin: 9px 0; padding: 13px; font-family: "ThungLung", sans-serif; font-size: 17px; font-weight: 700;
   border-radius: 14px; border: 1.5px solid rgba(255,213,140,.5); background: rgba(255,247,230,.10); color: #fff7e6; cursor: pointer; }
 .menu-btn:hover { background: rgba(255,207,77,.25); }
 .menu-btn:active { transform: translateY(1px); }
@@ -146,84 +205,117 @@ button { font-family: inherit; }
 .menu-btn.danger { border-color: rgba(255,122,92,.6); color: #ffb59d; }
 .setting-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; padding: 10px 14px;
   border: 1.5px solid rgba(255,213,140,.4); border-radius: 14px; background: rgba(255,247,230,.07); text-align: left; }
-.setting-row label { font-family: "Baloo 2", sans-serif; font-weight: 700; font-size: 14.5px; color: #ffe9b8; white-space: nowrap; }
+.setting-row label { font-family: "ThungLung", sans-serif; font-weight: 700; font-size: 14.5px; color: #ffe9b8; white-space: nowrap; }
 .setting-row input[type="range"] { flex: 1; accent-color: #ffcf4d; height: 26px; cursor: pointer; }
-.setting-row #fov-val { font-family: "Baloo 2", sans-serif; font-weight: 800; font-size: 17px; color: #ffcf4d; min-width: 28px; text-align: right; }
-.menu-help { font-size: 12.5px; font-weight: 600; opacity: .78; margin-top: 14px; }
+.setting-row #fov-val { font-family: "ThungLung", sans-serif; font-weight: 700; font-size: 17px; color: #ffcf4d; min-width: 28px; text-align: right; }
+.menu-help { font-size: 12.5px; font-weight: 500; opacity: .78; margin-top: 14px; }
 .menu-ver { font-size: 11px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase; opacity: .55; margin-top: 8px; }
-.help-table { width: 100%; text-align: left; font-size: 13.5px; font-weight: 600; border-collapse: collapse; margin-bottom: 14px; }
+.help-table { width: 100%; text-align: left; font-size: 13.5px; font-weight: 500; border-collapse: collapse; margin-bottom: 14px; }
 .help-table td { padding: 6px 8px; border-bottom: 1px solid rgba(255,247,230,.14); vertical-align: top; }
-.help-table td:first-child { font-weight: 800; color: #ffcf4d; white-space: nowrap; }
+.help-table td:first-child { font-weight: 700; color: #ffcf4d; white-space: nowrap; }
 
 /* ---------- Touch ---------- */
 #touch-ui { position: absolute; inset: 0; }
-#joystick { position: absolute; left: 22px; bottom: 30px; width: 118px; height: 118px; border-radius: 50%;
+#joystick { position: absolute; left: calc(env(safe-area-inset-left) + 22px); bottom: calc(env(safe-area-inset-bottom) + 24px); width: 118px; height: 118px; border-radius: 50%;
   background: rgba(255,247,230,.14); border: 1.5px solid rgba(255,247,230,.4); pointer-events: auto; touch-action: none; }
 #joy-knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; border-radius: 50%;
   background: rgba(255,247,230,.5); transform: translate(-50%, -50%); }
-#btn-interact { position: absolute; right: 26px; bottom: 52px; width: 74px; height: 74px; border-radius: 50%;
+#btn-interact { position: absolute; right: calc(env(safe-area-inset-right) + 26px); bottom: calc(env(safe-area-inset-bottom) + 44px); width: 74px; height: 74px; border-radius: 50%;
   border: 2px solid rgba(255, 207, 77, .75); background: rgba(59, 42, 28, .7); color: #ffcf4d;
-  font-family: "Baloo 2", sans-serif; font-size: 26px; font-weight: 800; pointer-events: auto; touch-action: none; }
-#btn-interact:active { background: rgba(255, 207, 77, .4); }
+  font-family: "ThungLung", sans-serif; font-size: 26px; font-weight: 700; pointer-events: auto; touch-action: none; }
+#btn-interact:active { background: rgba(255, 207, 77, .4); transform: scale(.93); }
+/* Phase 2c (audit O5): khi lai xe, joystick + CHAY an han — chi con
+   GA/PHANH + E-xuong-xe (+ pause/help o hang nut tren). */
+#touch-ui.driving #joystick, #touch-ui.driving #btn-run { display: none; }
+/* Phase 2c (audit 3.5): sheet Gara mo thi an nut E + CHAY (nut trong sheet
+   da bam duoc) — giu joystick de di ra khoi gara. */
+#touch-ui.build-open #btn-interact, #touch-ui.build-open #btn-run { display: none; }
 /* V3 Wave 3: nút CHẠY mobile — bên phải joystick (joystick phải tới x=140,
    nút này bắt đầu x=156 nên không đè), cùng hàng nút E nhưng ở phía trái
    màn hình nên không đè E/minimap/drive-touch. Nằm trong #touch-ui nên
    desktop không thấy. */
-#btn-run { position: absolute; left: 156px; bottom: 52px; width: 74px; height: 74px; border-radius: 50%;
+#btn-run { position: absolute; left: calc(env(safe-area-inset-left) + 156px); bottom: calc(env(safe-area-inset-bottom) + 44px); width: 74px; height: 74px; border-radius: 50%;
   border: 2px solid rgba(255, 207, 77, .75); background: rgba(59, 42, 28, .7); color: #ffcf4d;
-  font-family: "Baloo 2", sans-serif; font-size: 15px; font-weight: 800; pointer-events: auto; touch-action: none; }
+  font-family: "ThungLung", sans-serif; font-size: 15px; font-weight: 700; pointer-events: auto; touch-action: none; }
 #btn-run.active { background: rgba(255, 207, 77, .4); }
+#btn-run:active { transform: scale(.93); }
+/* Phase 2c (mockup): cum lai = 1 cot duy nhat: dong ho tron TREN,
+   GA/PHANH DUOI, cach nhau >=12px. */
 #drive-touch { position: absolute; right: 16px; bottom: 226px; display: flex; gap: 10px; pointer-events: auto; }
-.drive-btn { width: 78px; height: 58px; border-radius: 16px; border: 2px solid rgba(255,207,77,.65);
-  background: rgba(59,42,28,.75); color: #ffcf4d; font-family: "Baloo 2", sans-serif; font-size: 15px; font-weight: 700; touch-action: none; }
-.drive-btn:active { background: rgba(255,207,77,.4); }
+.drive-btn { width: 88px; height: 64px; border-radius: 16px; border: 2px solid rgba(255,207,77,.65);
+  background: rgba(59,42,28,.75); color: #ffcf4d; font-family: "ThungLung", sans-serif; font-size: 15px; font-weight: 700; touch-action: none; }
+.drive-btn:active { background: rgba(255,207,77,.4); transform: scale(.93); }
 
 @media (max-width: 640px) {
-  #inv { font-size: 13px; min-width: 136px; padding: 8px 12px; }
+  /* Phase 2c: chip nho lai, giu 1 hang ngang (icon + so). Mobile 390px:
+     chip Balo cung chi hien "0/12" (an chu "Balo") + hang chip gioi han
+     270px de xuong 2 hang (4 chip tren, Balo duoi) — neu khong hang chip
+     rong ~360px se chom vao minimap 92px goc phai. Hang 2 van tren
+     hang nut 118 va topbar 182. */
+  #inv { gap: 6px; flex-wrap: wrap; max-width: 270px; }
+  .inv-row { padding: 3px 8px 3px 5px; }
+  .inv-row.pack-row { font-size: 0; }
+  .inv-row.pack-row b { font-size: 14px; }
   .inv-ico { width: 23px; height: 23px; }
-  /* Mobile: quest/compass ha xuong duoi hang inv+minimap — het de minimap
-     (v2c verify phat hien quest panel de ngang minimap o 390px) */
+  /* Mobile: quest/compass ha xuong duoi hang inv+minimap+nut — hang nut
+     ngang (118-166) + dem 12 -> topbar 182, khong manh nao de manh nao. */
   #topbar { width: 94vw; top: 182px; }
   #objective { font-size: 11.5px; }
   #quest-title { font-size: 13.5px; }
   #quest-progress { font-size: 11px; }
   #compass { width: 62vw; }
-  #minimap-wrap { width: 92px; height: 92px; right: 60px; }
+  #minimap-wrap { width: 92px; height: 92px; right: calc(env(safe-area-inset-right) + 12px); }
   #minimap { width: 92px; height: 92px; }
-  /* SUA LOI 4a: minimap mobile 92px chiem y 14-106 o goc phai; cot nut
-     pause/help o layout desktop (top 14, right 14) ghe vao mep tren-phai
-     cua vong minimap. Ha cot nut xuong duoi minimap (top 118 > 106 + 12
-     dem) -> hai vung khong giao nhau o bat ky co nao <=640px. */
-  #hud-btns { top: 118px; right: 14px; }
-  /* Saved indicator desktop nam phai tren (top 108) se de cot nut moi:
-     chuyen sang trai, duoi panel tui do */
-  #saved-indicator { top: 174px; left: 14px; right: auto; }
-  /* V3 Wave 2: card Sổ khám phá căn giữa sẽ chạm mép dưới minimap mobile
-     (minimap y 14-106, card giữa màn 844px cao 658 -> top ~93). Đẩy overlay
-     xuống dưới hàng minimap + nút (124 > 106 + đệm) và giới hạn chiều cao
-     để card cuộn được mà không đè minimap. */
+  #hud-btns { top: 118px; right: calc(env(safe-area-inset-right) + 12px); }
+  /* Chip "Da luu" ve phia trai (hang nut o phai, quest o 182) — khong de ai. */
+  #saved-indicator { top: 118px; left: 14px; right: auto; }
   #journal-overlay { align-items: flex-start; padding-top: 124px; }
-  .journal-card { max-height: calc(100vh - 144px); }
-  #build-panel { top: auto; bottom: 196px; right: 14px; }
-  #drive-hud { bottom: 232px; right: 10px; padding: 7px 11px; min-width: 86px; }
-  #drive-touch { bottom: 330px; }
+  .journal-card { max-height: calc(100dvh - 144px); }
+  /* Phase 2c (mockup): Gara thanh bottom sheet — khong che nhan vat/xe. */
+  #build-panel { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-width: none;
+    border-radius: 20px 20px 0 0; max-height: 45dvh; overflow-y: auto;
+    padding-bottom: calc(env(safe-area-inset-bottom) + 16px); }
+  /* Cum lai mobile: GA/PHANH bottom 150, dong ho tron TREN, cach 12px. */
+  #drive-hud { bottom: 226px; right: 10px; }
+  #drive-touch { bottom: 150px; }
   #speed-val { font-size: 24px; }
-  #start-tip { display: none; }
+  #prompt { bottom: 170px; }
   .menu-card { padding: 24px; }
   .menu-card h1 { font-size: 28px; }
+}
+
+/* Phase 2c (audit W9): dien thoai xoay ngang co layout rieng — khong dung
+   layout desktop nua. Top gon, nut nho lai, dai 3D giua du rong. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #minimap-wrap { width: 84px; height: 84px; }
+  #minimap { width: 84px; height: 84px; }
+  #hud-btns { top: 104px; }
+  #topbar { width: 60vw; }
+  #joystick { width: 100px; height: 100px; }
+  #btn-interact, #btn-run { width: 64px; height: 64px; }
+  #toast { top: 30%; }
 }
 
 /* ---------- V3 Wave 2: quest phụ + Sổ khám phá + màu sơn khóa ---------- */
 #quest-side { font-size: 13px; font-weight: 700; color: #ffe9b8; margin-top: 2px; }
 .swatch.locked { filter: grayscale(1); opacity: .45; cursor: not-allowed; border-style: dashed; }
-.journal-card { text-align: left; max-height: 78vh; overflow-y: auto; }
+/* Phase 2c (mockup): So 700px, nut x 48px luon thay (sticky trong the cuon). */
+.journal-card { text-align: left; width: min(700px, 92vw); max-height: 78vh; overflow-y: auto; }
+.journal-x { position: sticky; top: 0; float: right; z-index: 2; }
 .journal-card h2 { text-align: center; }
 #journal-summary { text-align: center; }
 .journal-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(255,213,140,.25); }
+/* Phase 2b: hàng nhiệm vụ bấm được (chọn nhiệm vụ đang làm). */
+.journal-row[data-quest] { cursor: pointer; }
+.journal-row.sel { background: rgba(255, 207, 77, .14); border-radius: 8px; padding-left: 6px; padding-right: 6px; }
+.j-state.active { color: #ffd76a; }
+/* Phase 2b: pulse thay chữ hướng dẫn — nút E khi trong tầm, joystick lần đầu. */
+@keyframes tl-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 207, 77, .55); } 50% { box-shadow: 0 0 0 12px rgba(255, 207, 77, 0); } }
+#btn-interact.pulse, #joystick.pulse { animation: tl-pulse 1.2s ease-in-out infinite; }
 .j-main { display: flex; flex-direction: column; }
 .j-sub { font-size: 13px; color: #ffe9b8; opacity: .85; }
 .j-dot { width: 18px; height: 18px; border-radius: 50%; flex: none; border: 2px solid rgba(255,247,230,.5); }
 .j-dot-none { background: transparent; border-style: dashed; }
-.j-state { margin-left: auto; font-weight: 800; white-space: nowrap; }
+.j-state { margin-left: auto; font-weight: 700; white-space: nowrap; }
 .j-state.done { color: #8be08b; }
 .j-state.todo { color: #ffcf4d; }

@@ -179,7 +179,7 @@ export class NavGuide {
     const c = this.cctx; if (!c || !this.compass) return;
     const W = this.compass.width, H = this.compass.height;
     c.clearRect(0, 0, W, H);
-    c.fillStyle = 'rgba(46,34,20,0.5)';
+    c.fillStyle = 'rgba(43,29,18,0.92)'; // Phase 2c: dai la ban go toi, gan duoi banner
     c.fillRect(0, 0, W, H);
     const pxPerRad = 90; // ~1.57px/deg
     const cx = W / 2;
@@ -199,7 +199,7 @@ export class NavGuide {
       if (Math.abs(rel) > 1.25) continue;
       const x = cx + rel * pxPerRad;
       c.fillStyle = ch === 'B' ? '#ff9d8a' : '#ffffff';
-      c.font = '700 13px "Baloo 2", Nunito, sans-serif';
+      c.font = '700 13px "ThungLung", sans-serif';
       c.fillText(ch, x, 11);
     }
     if (tBearing !== null && tBearing !== undefined) {
@@ -222,14 +222,14 @@ export class NavGuide {
   //  - 'near' (ban kinh 320m, nguoi choi o tam) khi dang o quanh Farm.
   //  - 'wide' (toan canh 1200m, tam la tam the gioi) khi di xa Farm > 260m —
   //    nhin la doc ra vi tri tuong doi that cua 13 khu, vanh dai va dai lo.
-  // Duong: vanh dai vuong +-500, dai lo ngang z=40/-300/330, doc x=185/-330,
-  // vong duong Farm chu nhat (-48,-40)-(48,40). Ho (58,54), gara buildPad
-  // (-58,8) cham do, cong nam (0,40). Nhan chi hien cho khu dang o + khu
-  // chua muc tieu (het roi/cat nhu ban truoc).
+  // Duong phase 2a: vanh dai noi tam 11 khu + 5 nhanh tu farm + ven bien
+  // qua cong (0,485), vong duong Farm chu nhat (-48,-40)-(48,40). Ho
+  // (58,54), gara buildPad (-58,8) cham do, cong nam (0,485). Nhan chi
+  // hien cho khu dang o + khu chua muc tieu (het roi/cat nhu ban truoc).
   _drawMinimap(focusPos, bearing, distToTarget) {
     const c = this.mctx; if (!c || !this.minimap) return;
     const S = this.minimap.width, C = S / 2;
-    const FARM_C = [0, 40];
+    const FARM_C = [0, 0]; // Phase 2a: tâm farm mới
     const wide = Math.hypot(focusPos.x - FARM_C[0], focusPos.z - FARM_C[1]) > 260;
     this.lastMapMode = wide ? 'wide' : 'near';
     const worldR = wide ? 600 : 320;
@@ -274,18 +274,22 @@ export class NavGuide {
       const [ax, ay] = w2m(x1, z1), [bx, by] = w2m(x2, z2);
       c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke();
     };
-    // Vanh dai vuong +-500
-    line(-500, -500, 500, -500); line(500, -500, 500, 500); line(500, 500, -500, 500); line(-500, 500, -500, -500);
-    // Dai lo ngang / doc
-    line(-500, 40, 500, 40); line(-500, -300, 500, -300); line(-350, 330, 350, 330);
-    line(185, -500, 185, 500); line(-330, -500, -330, 300);
+    // Vanh dai phase 2a (noi tam 11 khu, dong vong ve ruins)
+    const RING = [[0, -440], [330, -400], [445, -170], [445, 70], [380, 300], [120, 455], [-170, 400], [-400, 250], [-450, 20], [-440, -200], [-370, -420]];
+    for (let i = 0; i < RING.length; i++) {
+      const a = RING[i], b = RING[(i + 1) % RING.length];
+      line(a[0], a[1], b[0], b[1]);
+    }
+    // 5 nhanh tu farm (0,0) + ven bien qua cong (0,485)
+    for (const p of [[0, -440], [445, 70], [120, 455], [-450, 20], [180, 190]]) line(0, 0, p[0], p[1]);
+    line(-170, 400, 0, 485); line(0, 485, 120, 455);
     // Vong duong Farm (chu nhat quanh tam farm)
     c.strokeStyle = 'rgba(238,205,150,0.95)';
     const [rx1, ry1] = w2m(-48, -40), [rx2, ry2] = w2m(48, 40);
     c.strokeRect(rx1, ry1, rx2 - rx1, ry2 - ry1);
     c.lineWidth = 1;
 
-    // -- Ho nuoc (58,54), gara do (-58,8), cong nam (0,40) --
+    // -- Ho nuoc (58,54), gara do (-58,8), cong nam (0,485) --
     {
       const [hx, hy] = w2m(58, 54);
       if (inView(hx, hy)) {
@@ -299,7 +303,7 @@ export class NavGuide {
         c.beginPath(); c.arc(gx, gy, wide ? 2.6 : 3.4, 0, Math.PI * 2); c.fill();
         c.strokeStyle = '#fff'; c.stroke();
       }
-      const [cx2, cy2] = w2m(0, 40);
+      const [cx2, cy2] = w2m(0, 485);
       if (inView(cx2, cy2)) {
         c.fillStyle = '#ffffff';
         c.beginPath(); c.arc(cx2, cy2, 2.2, 0, Math.PI * 2); c.fill();
@@ -326,7 +330,7 @@ export class NavGuide {
     // ("Trang Trai" mat chu "a"). Nay: moi marker/POI ve truoc, nhan ve
     // sau tat ca voi halo toi, va tam nhan bi kep trong ban kinh 0.92
     // cua vong tron nen khong con bi cat o mep.
-    c.font = '700 8.5px Nunito, sans-serif'; c.textAlign = 'center';
+    c.font = '700 8.5px "ThungLung", sans-serif'; c.textAlign = 'center';
     const pendingLabels = [];
     for (const d of [curD, tarD]) {
       if (!d || pendingLabels.some((p) => p.d === d)) continue;
@@ -369,7 +373,7 @@ export class NavGuide {
     for (const p of pendingLabels) {
       c.fillStyle = 'rgba(30,22,12,0.62)';
       c.beginPath(); c.roundRect(p.x - p.tw / 2, p.y - 7, p.tw, 14, 6); c.fill();
-      c.font = '700 8.5px Nunito, sans-serif';
+      c.font = '700 8.5px "ThungLung", sans-serif';
       c.lineWidth = 3; c.strokeStyle = 'rgba(24,16,8,0.85)';
       c.strokeText(p.label, p.x, p.y + 0.5);
       c.fillStyle = '#fff7e6';
@@ -377,11 +381,11 @@ export class NavGuide {
       c.lineWidth = 1;
     }
     // Chu Bac + nhan che do zoom: cung kep trong 0.92 ban kinh + halo
-    c.fillStyle = '#ffcf4d'; c.font = '800 9px "Baloo 2", Nunito, sans-serif';
+    c.fillStyle = '#ffcf4d'; c.font = '700 9px "ThungLung", sans-serif';
     c.lineWidth = 3; c.strokeStyle = 'rgba(24,16,8,0.8)';
     c.strokeText('B', C, 10);
     c.fillText('B', C, 10);
-    c.fillStyle = 'rgba(255,247,230,0.9)'; c.font = '700 7.5px Nunito, sans-serif';
+    c.fillStyle = 'rgba(255,247,230,0.9)'; c.font = '700 7.5px "ThungLung", sans-serif';
     const modeLabel = wide ? 'Toàn cảnh' : '320m';
     c.strokeText(modeLabel, C, S - 9);
     c.fillText(modeLabel, C, S - 9);

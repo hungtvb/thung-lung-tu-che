@@ -161,6 +161,9 @@ export class Player {
     }
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, -WORLD.bound, WORLD.bound);
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -WORLD.bound, WORLD.bound);
+    // Phase 2b: biển chặn hẳn — tâm người không qua 489.5 (thân 0.45 +
+    // biên 0.05) để khỏi lội xuống nước; cổng finale (0,485) vẫn đi được.
+    if (this.pos.z > 489.5) this.pos.z = 489.5;
     this._applyCam(dt);
   }
 }

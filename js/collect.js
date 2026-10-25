@@ -37,11 +37,32 @@ export const NODE_DEFS = [
   { slug: 'log-pile', type: 'wood', amount: 3, x: -160, z: -140, size: 3, mode: 'footprint', label: 'Đống gỗ trong Rừng' },
   { slug: 'flower-bed', type: 'apple', amount: 2, x: 448, z: -160, size: 3, mode: 'footprint', label: 'Hoa sơn ở Khu Paris' },
   { slug: 'dun-treasure-chest', type: 'apple', amount: 5, x: 315, z: -435, size: 1.4, mode: 'footprint', label: 'Rương kho báu trong Hầm Ngục Cổ' },
+  // --- Phase 2a: điểm tài nguyên ngoài đồng (gaps.json, 12 điểm) ---
+  // GHI CHÉP RIÊNG VÀO CUỐI để không đổi index save cũ. gaps.json dùng
+  // type 'stone' — NODE_DEFS/RES_LABEL không có stone nên map sang 'scrap'
+  // (khoáng) để túi đồ + save không bị NaN; label giữ 'Đá ngoài đồng'.
+  { slug: 'log-pile', type: 'wood', amount: 2, x: 390, z: -60, size: 3, mode: 'footprint', label: 'Đống gỗ ngoài đồng' },
+  { slug: 'boulder', type: 'scrap', amount: 3, x: -270, z: -120, size: 2.6, mode: 'footprint', label: 'Đá ngoài đồng', collider: 1.0 },
+  { slug: 'apple-crate', type: 'apple', amount: 2, x: -540, z: 330, size: 0.85, mode: 'footprint', label: 'Thùng táo ngoài đồng' },
+  { slug: 'log-pile', type: 'wood', amount: 3, x: 510, z: 360, size: 3, mode: 'footprint', label: 'Đống gỗ ngoài đồng' },
+  { slug: 'boulder', type: 'scrap', amount: 2, x: -300, z: 450, size: 2.6, mode: 'footprint', label: 'Đá ngoài đồng', collider: 1.0 },
+  { slug: 'apple-crate', type: 'apple', amount: 3, x: 330, z: -180, size: 0.85, mode: 'footprint', label: 'Thùng táo ngoài đồng' },
+  { slug: 'log-pile', type: 'wood', amount: 2, x: 540, z: -450, size: 3, mode: 'footprint', label: 'Đống gỗ ngoài đồng' },
+  { slug: 'boulder', type: 'scrap', amount: 3, x: -150, z: -120, size: 2.6, mode: 'footprint', label: 'Đá ngoài đồng', collider: 1.0 },
+  { slug: 'apple-crate', type: 'apple', amount: 2, x: 240, z: 450, size: 0.85, mode: 'footprint', label: 'Thùng táo ngoài đồng' },
+  { slug: 'log-pile', type: 'wood', amount: 3, x: -210, z: 150, size: 3, mode: 'footprint', label: 'Đống gỗ ngoài đồng' },
+  { slug: 'boulder', type: 'scrap', amount: 2, x: -270, z: -270, size: 2.6, mode: 'footprint', label: 'Đá ngoài đồng', collider: 1.0 },
+  { slug: 'apple-crate', type: 'apple', amount: 3, x: -540, z: 240, size: 0.85, mode: 'footprint', label: 'Thùng táo ngoài đồng' },
 ];
+
+export const BACKPACK_CAP = 12; // Phase 2b: balo tối đa 12 đơn vị (mọi loại cộng lại)
 
 export class CollectSystem {
   constructor(scene, masters, colliders) {
     this.inventory = { wood: 0, scrap: 0, tire: 0, apple: 0 };
+    this.storage = { wood: 0, scrap: 0, tire: 0, apple: 0 }; // kho ở gara: không giới hạn, dùng để lắp xe
+    this.colliders = colliders || null; // mảng collider chung (để gỡ khi nhặt xong)
+    this.lastRefusal = null; // 'full' khi balo đầy — main đọc để báo đúng lý do
     this.nodes = [];
     this.onChange = null;
     let _idx = 0;
@@ -66,22 +87,69 @@ export class CollectSystem {
   }
 
   // V2 save: khôi phục túi đồ + các node đã nhặt (ẩn model + vòng sáng)
-  restore(takenIndexes, inventory) {
+  restore(takenIndexes, inventory, storage) {
     if (inventory) this.inventory = { wood: 0, scrap: 0, tire: 0, apple: 0, ...inventory };
+    if (storage) this.storage = { wood: 0, scrap: 0, tire: 0, apple: 0, ...storage };
     const set = new Set(takenIndexes || []);
     for (const n of this.nodes) {
       if (!set.has(n.index)) continue;
       n.taken = true;
       if (n.group) n.group.visible = false;
       if (n.ring) n.ring.visible = false;
+      this._removeCollider(n); // node đã nhặt từ save cũ cũng không còn chặn đường
     }
   }
 
-  // Node chưa nhặt gần nhất thuộc các loại cho trước (cho NavGuide)
+  totalUnits() {
+    return ['wood', 'scrap', 'tire', 'apple'].reduce((s, t) => s + (this.inventory[t] || 0), 0);
+  }
+  canCarry(node) {
+    if (!node) return false;
+    return this.totalUnits() + (node.amount || 1) <= BACKPACK_CAP;
+  }
+  // Gỡ collider của nút khỏi mảng chung (nút đã nhặt thì không còn chặn đường).
+  _removeCollider(n) {
+    if (!n.collider || !this.colliders) return;
+    for (let i = this.colliders.length - 1; i >= 0; i--) {
+      const c = this.colliders[i];
+      if (c.x === n.x && c.z === n.z) { this.colliders.splice(i, 1); break; }
+    }
+  }
+  // Chuyển toàn bộ balo vào kho gara. Trả về số đơn vị đã cất.
+  storeAll() {
+    let moved = 0;
+    for (const t of ['wood', 'scrap', 'tire', 'apple']) {
+      this.storage[t] += this.inventory[t];
+      moved += this.inventory[t];
+      this.inventory[t] = 0;
+    }
+    return moved;
+  }
+  // Số vật liệu sẵn có = balo + kho (dùng cho canAfford/missingTypes).
+  available() {
+    const out = {};
+    for (const t of ['wood', 'scrap', 'tire', 'apple']) out[t] = (this.inventory[t] || 0) + (this.storage[t] || 0);
+    return out;
+  }
+  // Đặt lại toàn bộ node về chưa nhặt (dùng cho "Mùa mới").
+  // V4 release: Mùa mới GIỮ kho gara (keepStorage=true) — chỉ reset balo + node.
+  resetAll(keepStorage = false) {
+    for (const n of this.nodes) {
+      if (n.suppressed) continue; // rương dungeon gộp vẫn ẩn
+      n.taken = false;
+      if (n.group) n.group.visible = true;
+      if (n.ring) n.ring.visible = true;
+    }
+    this.inventory = { wood: 0, scrap: 0, tire: 0, apple: 0 };
+    if (!keepStorage) this.storage = { wood: 0, scrap: 0, tire: 0, apple: 0 };
+  }
+
+  // Node chưa nhặt gần nhất thuộc các loại cho trước (cho NavGuide).
+  // Bỏ qua node suppressed (rương dungeon đã gộp vào treasure).
   nearestOfTypes(pos, types) {
     let best = null, bestD = Infinity;
     for (const n of this.nodes) {
-      if (n.taken || !types.includes(n.type)) continue;
+      if (n.taken || n.suppressed || !types.includes(n.type)) continue;
       const d = Math.hypot(n.x - pos.x, n.z - pos.z);
       if (d < bestD) { bestD = d; best = n; }
     }
@@ -91,7 +159,7 @@ export class CollectSystem {
   nearest(pos, maxDist = 2.2) {
     let best = null, bestD = maxDist;
     for (const n of this.nodes) {
-      if (n.taken) continue;
+      if (n.taken || n.suppressed) continue;
       const d = Math.hypot(n.x - pos.x, n.z - pos.z);
       if (d < bestD) { bestD = d; best = n; }
     }
@@ -100,10 +168,12 @@ export class CollectSystem {
 
   collect(node) {
     if (!node || node.taken) return null;
+    if (!this.canCarry(node)) { this.lastRefusal = 'full'; return null; }
     node.taken = true;
     this.inventory[node.type] += node.amount;
     if (node.group) node.group.visible = false;
     if (node.ring) node.ring.visible = false;
+    this._removeCollider(node);
     if (this.onChange) this.onChange(this.inventory, node);
     return node;
   }

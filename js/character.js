@@ -1,18 +1,27 @@
-// character.js — Nhân vật chính V3 (Wave 1): Casual_Male, Quaternius CC0.
-// Nạp GLB models/casual-male.glb (convert từ FBX bằng Blender, ép Alpha = 1,
-// 11 clip animation nhúng: Idle/Walk/Walk_Carry/PickUp/SitDown/StandUp...).
-// State machine: đứng yên -> Idle, di chuyển -> Walk, di chuyển ngay sau khi
-// nhặt -> Walk_Carry, đang nhặt -> PickUp, lên xe -> SitDown.
-// playRate chuẩn bị cho chạy nhanh Wave 2 (Walk phát 1,5×) — Wave 1 giữ 1.
+// character.js — Nhân vật chính V4 (pha 2c): Rifleman, Gobkit CC0.
+// Tony chot 20:14 24/10 (balo quan dung nau, thay Casual_Male).
+// File models/rifleman.glb (1 mesh, 13 xuong, 7 clip: Idle/Walk/Run/
+// Attack/Hit/Death/Special). Scale QUA GROUP CHA (khong scale armature:
+// scale cua armature bi animation key reset — xem REPORT nhan vat).
+// Chieu cao chuan hoa ve 1.7m bang Box3 tu the bind (do duoc ~0.137-0.143
+// don vi → he so ~12x, khop bao cao ~12.4).
+// Anh xa clip (gobkit khong co Walk_Carry/PickUp/SitDown rieng):
+//   Walk_Carry -> Walk, PickUp -> Special, SitDown (ngoi xe) -> Idle,
+//   chay nhanh -> Run that (khong tua nhanh Walk nhu V3 nua).
 import * as THREE from 'three';
 
 const TARGET_HEIGHT = 1.7;
-// Model quay mặt về +Z trong không gian GLB (kiểm chứng bằng ảnh chụp V3W1):
+// Model quay mặt về +Z trong không gian GLB (giong Casual V3):
 // hướng di chuyển (-sin yaw, -cos yaw) cần rotation.y = yaw + FACE_OFFSET.
+// (Kiem chung bang anh chup goc thu ba o pha 2c: thay balo tu sau la dung.)
 const FACE_OFFSET = Math.PI;
 const SEAT_LOCAL = new THREE.Vector3(-0.9, 0.95, 0); // ghế xe, trùng bench-01 của vehicle.js
-const PICK_DURATION = 1.1; // PickUp 31 frame @30fps
+const PICK_DURATION = 1.1; // Special ~1.1s (tuong duong PickUp cu 31 frame @30fps)
 const CARRY_DURATION = 5;  // ôm vật liệu vài giây sau khi nhặt
+const CLIP_MAP = {
+  Idle: 'Idle', Walk: 'Walk', Run: 'Run',
+  Walk_Carry: 'Walk', PickUp: 'Special', SitDown: 'Idle',
+};
 
 export class Character {
   constructor(scene, loader) {
@@ -21,6 +30,10 @@ export class Character {
     this.group = new THREE.Group();
     this.group.visible = false;
     scene.add(this.group);
+    // Nhom scale rieng: scale o day, model ben trong giu scale 1 — key
+    // animation khong bao gio cham toi scale cua nhom cha.
+    this.scaleGroup = new THREE.Group();
+    this.group.add(this.scaleGroup);
     this.mixer = null;
     this.actions = {};
     this.current = null;
@@ -36,14 +49,15 @@ export class Character {
 
   async load() {
     try {
-      const gltf = await this.loader.loadAsync('./models/casual-male.glb');
+      const gltf = await this.loader.loadAsync('./models/rifleman.glb');
       const model = gltf.scene;
-      // Chuẩn hoá chiều cao về 1,7m theo Box3 tư thế bind (bất kể export lệch).
+      // Chuẩn hoá chiều cao về 1,7m theo Box3 tư thế bind.
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
       const h = box.max.y - box.min.y;
-      if (h > 0) model.scale.setScalar(TARGET_HEIGHT / h);
+      if (h > 0) this.scaleGroup.scale.setScalar(TARGET_HEIGHT / h);
       // Căn chân về y=0, tâm x/z về 0 để group xoay quanh trục thân.
+      // (Chi doi position cua model — khong scale model truc tiep.)
       model.updateMatrixWorld(true);
       const box2 = new THREE.Box3().setFromObject(model);
       model.position.set(
@@ -52,21 +66,20 @@ export class Character {
         -(box2.min.z + box2.max.z) / 2
       );
       model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      this.group.add(model);
+      this.scaleGroup.add(model);
       this.mixer = new THREE.AnimationMixer(model);
       for (const clip of gltf.animations) {
-        const short = clip.name.split('|').pop();
-        this.actions[short] = this.mixer.clipAction(clip);
+        this.actions[clip.name] = this.mixer.clipAction(clip);
       }
       this.loaded = true;
       this._play('Idle', true);
     } catch (e) {
       this.loadError = e;
-      console.warn('[character] Không nạp được casual-male.glb — chơi tiếp góc thứ nhất.', e?.message || e);
+      console.warn('[character] Không nạp được rifleman.glb — chơi tiếp góc thứ nhất.', e?.message || e);
     }
   }
 
-  // Gọi khi nhặt đồ: PickUp rồi ôm vật liệu một lúc khi di chuyển.
+  // Gọi khi nhặt đồ: Special rồi ôm vật liệu một lúc khi di chuyển.
   notePickup() {
     this.pickUntil = this.time + PICK_DURATION;
     this.carryUntil = this.time + CARRY_DURATION;
@@ -92,7 +105,8 @@ export class Character {
   }
 
   _play(name, loop) {
-    const a = this.actions[name] || this.actions['Idle'];
+    const real = CLIP_MAP[name] || name;
+    const a = this.actions[real] || this.actions['Idle'];
     if (!a || this.current === a) return;
     const prev = this.current;
     a.reset();
@@ -118,9 +132,8 @@ export class Character {
     if (this.mixer) this.mixer.update(dt * this.playRate);
   }
 
-  // V3 Wave 3: sprinting (giữ Shift / nút CHẠY) -> Walk/Walk_Carry phát
-  // 1,5×. PickUp/SitDown/Idle luôn tốc độ thường: PickUp phát nhanh sẽ
-  // kẹt khung cuối clip trong lúc state machine còn chờ hết pickUntil.
+  // V4: sprinting -> clip Run that (gobkit co Run), khong tua Walk 1.5x nua.
+  // Special/Idle luon toc do thuong.
   update(dt, { pos, yaw, moving, driving, sprinting }) {
     if (!this.loaded) return;
     this.time += dt;
@@ -134,8 +147,9 @@ export class Character {
       this.group.rotation.y = yaw + FACE_OFFSET;
       if (this.time < this.pickUntil) { this.playRate = 1; this._play('PickUp', false); }
       else if (moving) {
-        this.playRate = sprinting ? 1.5 : 1;
-        this._play(this.time < this.carryUntil ? 'Walk_Carry' : 'Walk', true);
+        this.playRate = 1;
+        if (sprinting) this._play('Run', true);
+        else this._play(this.time < this.carryUntil ? 'Walk_Carry' : 'Walk', true);
       } else { this.playRate = 1; this._play('Idle', true); }
     }
     if (this.mixer) this.mixer.update(dt * this.playRate);

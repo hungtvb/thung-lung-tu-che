@@ -2,8 +2,23 @@
 // Phụ kiện bolt-on (lốp chunky, khung mui) là primitive — ngoại lệ duy nhất được phép;
 // còn lại (wagon, ghế, đèn, thùng xăng, thùng hàng) đều là model GLB thật.
 import * as THREE from 'three';
-import { place, WORLD } from './world.js';
+import { place, WORLD, distToRoad } from './world.js';
 import { RES_LABEL } from './collect.js';
+
+// Phase 2b: bán kính thân xe (1 vòng tròn tại tâm) + luật chặn "mềm":
+// chỉ chặn khi bước mới TIẾN GẦN collider hơn (cho phép thoát ra nếu đã
+// lỡ chồng lấn — ví dụ xe đỗ tại buildPad nằm trong vùng collider chuồng
+// 6.4m: khoảng cách 7.21m < 6.4+2.2, chặn cứng sẽ kẹt xe tại chỗ).
+export const VEHICLE_RADIUS = 2.2;
+export function axisBlocked(colliders, nx, nz, ox, oz, R) {
+  for (const c of colliders) {
+    const dNew = Math.hypot(nx - c.x, nz - c.z);
+    if (dNew >= c.r + R) continue;
+    const dOld = Math.hypot(ox - c.x, oz - c.z);
+    if (dNew < dOld) return true;
+  }
+  return false;
+}
 
 export const STAGES = [
   { name: 'Khung xe', cost: { wood: 6 }, desc: 'Dựng khung sàn xe tải nhỏ từ gỗ rừng.' },
@@ -19,9 +34,12 @@ export const PAINTS = [
 ];
 
 export class Vehicle {
-  constructor(scene, masters) {
+  constructor(scene, masters, colliders) {
     this.scene = scene;
     this.masters = masters;
+    this.colliders = colliders || [];
+    this.steerJoy = 0; // Phase 2b: joystick X mobile (-1..1), main gán mỗi tick khi đang lái
+    this.braking = false; // Phase 2b: main đọc để phát tiếng phanh (throttle bên main)
     this.stage = 0;              // 0..4 (4 = xong)
     this.group = new THREE.Group();
     this.group.position.copy(WORLD.buildPad);
@@ -47,12 +65,14 @@ export class Vehicle {
   setVirtualKey(code, on) { this.vkeys[code] = !!on; }
   _key(code) { return !!(this.keys[code] || this.vkeys[code]); }
 
-  canAfford(inv) {
+  // Phase 2b: lắp xe dùng vật liệu balo + kho cộng lại (kho ở gara không giới hạn).
+  canAfford(inv, store) {
     if (this.stage >= 4) return { ok: false, missing: [] };
     const cost = STAGES[this.stage].cost;
     const missing = [];
     for (const [k, v] of Object.entries(cost)) {
-      if ((inv[k] || 0) < v) missing.push(`${RES_LABEL[k]}: cần ${v}, đang có ${inv[k] || 0}`);
+      const have = (inv[k] || 0) + ((store && store[k]) || 0);
+      if (have < v) missing.push(`${RES_LABEL[k]}: cần ${v}, đang có ${have}`);
     }
     return { ok: missing.length === 0, missing, cost };
   }
@@ -73,10 +93,16 @@ export class Vehicle {
   }
 
   // Lắp giai đoạn kế tiếp. Trả về true nếu lắp được.
-  build(inv, onBlip) {
-    const chk = this.canAfford(inv);
+  // Trừ balo trước, thiếu bao nhiêu trừ tiếp vào kho.
+  build(inv, onBlip, store) {
+    const chk = this.canAfford(inv, store);
     if (!chk.ok) return false;
-    for (const [k, v] of Object.entries(chk.cost)) inv[k] -= v;
+    for (const [k, v] of Object.entries(chk.cost)) {
+      const fromInv = Math.min(inv[k] || 0, v);
+      inv[k] = (inv[k] || 0) - fromInv;
+      const rest = v - fromInv;
+      if (rest > 0 && store) store[k] = (store[k] || 0) - rest;
+    }
     this._applyStageVisual(this.stage, true);
     this.stage++;
     this._refreshFlag();
@@ -229,7 +255,9 @@ export class Vehicle {
   stopDriving() { this.driving = false; this.speed = 0; }
 
   // Lái arcade + camera đuổi. Trả về vị trí xe để main xử lý sự kiện (qua cổng…).
-  update(dt, camera, t, sunset) {
+  // Phase 2c (review L1): den xe sang theo max(sunset, nightness) — truoc
+  // day chi theo sunset nen dem that (sunset=0) den tat ngom.
+  update(dt, camera, t, sunset, nightness = 0) {
     // hiệu ứng lắp: phồng lên mượt
     for (let i = this._anims.length - 1; i >= 0; i--) {
       const o = this._anims[i];
@@ -239,25 +267,45 @@ export class Vehicle {
       o.scale.setScalar(Math.max(0.01, s));
       if (g >= 1) { o.scale.setScalar(1); this._anims.splice(i, 1); }
     }
-    for (const l of this.lights) l.intensity = sunset * 16;
+    for (const l of this.lights) l.intensity = Math.max(sunset, nightness) * 16;
 
     if (!this.driving) return;
-    const accel = 7, brake = 11, maxF = 12, maxR = -4;
+    // Phase 2b: tốc độ theo mặt đất (đo từ polyline đường, ≤5.5m là trên đường).
+    const p0 = this.group.position;
+    const onRoad = distToRoad(p0.x, p0.z) <= 5.5;
+    const onSand = !onRoad && p0.z >= 470 && p0.z < 490;
+    const onSnow = !onRoad && p0.z < -450;
+    const maxF = onRoad ? 12 : onSand ? 10.5 : 10;
+    const accel = 7, brake = 11, maxR = -4;
+    const decay = onSnow ? 1.2 : 2.2; // tuyết trượt: trôi lâu hơn
+    const steerScale = onSnow ? 0.85 : 1;
+    this.braking = (this._key('KeyS') || this._key('ArrowDown')) && this.speed > 0.5;
     if (this._key('KeyW') || this._key('ArrowUp')) this.speed += accel * dt;
     else if (this._key('KeyS') || this._key('ArrowDown')) this.speed -= (this.speed > 0.5 ? brake : accel) * dt;
-    else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), 2.2 * dt); // trôi dần
+    else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), decay * dt); // trôi dần
     this.speed = THREE.MathUtils.clamp(this.speed, maxR, maxF);
 
-    const steerIn = (this._key('KeyA') || this._key('ArrowLeft') ? 1 : 0) + (this._key('KeyD') || this._key('ArrowRight') ? -1 : 0);
+    // Lái: phím A/D + nút mobile TRÁI/PHẢI (qua vkeys) + joystick X mobile
+    // (deadzone 0.2, tỉ lệ) — trước 2b xe mobile chỉ chạy thẳng.
+    let joySteer = 0;
+    if (Math.abs(this.steerJoy) > 0.2) joySteer = (Math.abs(this.steerJoy) - 0.2) / 0.8 * Math.sign(this.steerJoy);
+    const steerIn = (this._key('KeyA') || this._key('ArrowLeft') ? 1 : 0) + (this._key('KeyD') || this._key('ArrowRight') ? -1 : 0) + joySteer;
     if (Math.abs(this.speed) > 0.1 && steerIn !== 0) {
-      this.heading += steerIn * dt * 1.15 * Math.sign(this.speed) * Math.min(1, Math.abs(this.speed) / 5);
+      this.heading += steerIn * dt * 1.15 * steerScale * Math.sign(this.speed) * Math.min(1, Math.abs(this.speed) / 5);
     }
     const p = this.group.position;
-    // Hướng tiến = local +X sau khi xoay heading quanh Y: (cos h, 0, -sin h)
-    p.x += Math.cos(this.heading) * this.speed * dt;
-    p.z += -Math.sin(this.heading) * this.speed * dt;
+    // Phase 2b: thân xe = 1 vòng tròn r 2.2 tại tâm, trượt dọc tường theo
+    // từng trục (X rồi Z, trục bị chặn thì giữ nguyên, trục kia vẫn đi).
+    // Không hư xe, không giảm tốc khi chạm tường.
+    const dx = Math.cos(this.heading) * this.speed * dt;
+    const dz = -Math.sin(this.heading) * this.speed * dt;
+    const R = VEHICLE_RADIUS;
+    if (!axisBlocked(this.colliders, p.x + dx, p.z, p.x, p.z, R)) p.x += dx;
+    if (!axisBlocked(this.colliders, p.x, p.z + dz, p.x, p.z, R)) p.z += dz;
     p.x = THREE.MathUtils.clamp(p.x, -WORLD.bound, WORLD.bound);
     p.z = THREE.MathUtils.clamp(p.z, -WORLD.bound, WORLD.bound);
+    // Biển chặn hẳn: tâm xe không qua 487.8 (= 490 - thân 2.2) để thân khỏi chìm xuống nước.
+    if (p.z > 487.8) p.z = 487.8;
     p.y = 0;
     this.group.rotation.y = this.heading;
     // bánh xe lăn
@@ -265,9 +313,25 @@ export class Vehicle {
     // rung nhẹ theo tốc độ
     this.group.position.y = Math.abs(this.speed) > 0.5 ? Math.sin(t * 26) * 0.012 * Math.abs(this.speed) / 12 : 0;
 
-    // Camera đuổi mềm phía sau xe
+    // Camera đuổi mềm phía sau xe. BUG CŨ (sửa ở 2b): bản trước dùng
+    // addScaledVector(back, -8.5) = đặt camera TRƯỚC mũi xe (nhìn xe chạy
+    // về phía mình, không thấy đường phía trước) trong khi comment ghi
+    // "phía sau xe". Bản này đặt đúng phía sau (+8.5) và kéo gần khi
+    // bị tường chắn (tối thiểu 3m, cùng cách tính segment-circle như
+    // player._applyCam).
     const back = new THREE.Vector3(-Math.cos(this.heading), 0, Math.sin(this.heading));
-    const camTarget = p.clone().addScaledVector(back, -8.5).add(new THREE.Vector3(0, 3.6, 0));
+    let camDist = 8.5;
+    for (const c of this.colliders) {
+      const segX = back.x * 8.5, segZ = back.z * 8.5;
+      const len2 = segX * segX + segZ * segZ;
+      let tt = len2 ? ((c.x - p.x) * segX + (c.z - p.z) * segZ) / len2 : 0;
+      tt = Math.max(0, Math.min(1, tt));
+      const cx = p.x + segX * tt, cz = p.z + segZ * tt;
+      if (Math.hypot(c.x - cx, c.z - cz) < c.r + 0.4) {
+        camDist = Math.min(camDist, Math.max(3, tt * 8.5 - 0.3));
+      }
+    }
+    const camTarget = p.clone().addScaledVector(back, camDist).add(new THREE.Vector3(0, 3.6, 0));
     camera.position.lerp(camTarget, Math.min(1, dt * 3.2));
     camera.lookAt(p.x, p.y + 1.3, p.z);
   }

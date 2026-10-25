@@ -41,4 +41,16 @@ export class Daylight {
     this.sun.position.lerpVectors(DAY.pos, DUSK.pos, s);
     this.hemi.intensity = THREE.MathUtils.lerp(DAY.hemiI, DUSK.hemiI, s);
   }
+
+  // Phase 2b: tối dần về đêm. Gọi SAU apply(sunset) mỗi frame — làm tối
+  // trên nền màu/cường độ vừa nội suy (idempotent: apply() chạy trước nên
+  // không cộng dồn). n = 0 (ngày) .. 1 (nửa đêm).
+  applyNight(n) {
+    if (n <= 0) return;
+    this._night = this._night || new THREE.Color(0x0b1026);
+    this.scene.background.lerp(this._night, n * 0.85);
+    this.scene.fog.color.lerp(this._night, n * 0.85);
+    this.sun.intensity *= (1 - 0.85 * n);
+    this.hemi.intensity *= (1 - 0.7 * n);
+  }
 }
