@@ -27,21 +27,26 @@ export class NavGuide {
     // SUA LOI 2b: ban cu dung AdditiveBlending tren nen troi sang -> mau vang
     // bi cong sang thanh TRANG. Ban nay 2 lop, blending THUONG:
     // lop ngoai vang am 0xffb52e opacity ~0.32, lop loi 0xffd76a ~0.55.
+    // STAGE-1 V-2: cột sáng phải đọc được ở 100-400m, cả đêm. Hai thứ
+    // làm nó biến mất ở xa: (1) sương mù (fog near 130/far 600) nuốt cột
+    // vào nền trời đêm — tắt fog riêng cho vật liệu cột; (2) bề rộng góc
+    // quá nhỏ — scale cột theo khoảng cách ở update() (giữ nguyên ở
+    // <50m để không chói mắt khi đứng gần).
     const beamMat = new THREE.MeshBasicMaterial({
       color: 0xffb52e, transparent: true, opacity: 0.32,
-      depthWrite: false, side: THREE.DoubleSide,
+      depthWrite: false, side: THREE.DoubleSide, fog: false,
     });
     this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 18, 20, 1, true), beamMat);
     this.beam.position.y = 9;
     const coreMat = new THREE.MeshBasicMaterial({
       color: 0xffd76a, transparent: true, opacity: 0.55,
-      depthWrite: false, side: THREE.DoubleSide,
+      depthWrite: false, side: THREE.DoubleSide, fog: false,
     });
     this.beamCore = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.4, 18, 14, 1, true), coreMat);
     this.beamCore.position.y = 9;
     this.ring = new THREE.Mesh(
       new THREE.RingGeometry(1.5, 1.9, 40),
-      new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, fog: false })
     );
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.position.y = 0.08;
@@ -107,8 +112,15 @@ export class NavGuide {
     const pulse01 = Math.sin(t * 3) * 0.5 + 0.5;
     this.beam.material.opacity = 0.27 + pulse01 * 0.10;      // ~0.32 trung binh
     if (this.beamCore) this.beamCore.material.opacity = 0.48 + pulse01 * 0.14; // ~0.55
+    // STAGE-1 V-2: scale bề rộng theo khoảng cách — dưới 50m giữ nguyên
+    // (không thành cột khổng lồ trước mặt), 50->400m nở dần tới 3.5×
+    // (ở 233m ~2.3×: cột ngoài ~4.1m, đọc được cả đêm khi đã tắt fog).
+    // Chỉ scale X/Z (bán kính), chiều cao 18m giữ nguyên.
+    const bs = dist < 50 ? 1 : 1 + (Math.min(dist, 400) - 50) / 350 * 2.5;
+    this.beam.scale.set(bs, 1, bs);
+    if (this.beamCore) this.beamCore.scale.set(bs, 1, bs);
     const rs = 1 + pulse01 * 0.15;
-    this.ring.scale.set(rs, rs, rs);
+    this.ring.scale.set(rs * bs, rs * bs, rs); // vòng nằm ngang: X/Y local là mặt đất
 
     this._drawCompass(bearing, tBearing);
 

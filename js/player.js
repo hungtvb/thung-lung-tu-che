@@ -3,7 +3,7 @@
 // góc nhìn thứ nhất (hành vi cũ: eye 1,65, pointer-lock). Desktop: PointerLock
 // + WASD. Mobile: joystick ảo trái + vuốt nhìn + nút E.
 import * as THREE from 'three';
-import { WORLD } from './world.js';
+import { WORLD, colliderClearance, hardStepBlocked, resolveOverlaps } from './world.js';
 
 export class Player {
   constructor(camera, dom, colliders) {
@@ -37,6 +37,13 @@ export class Player {
   _bind() {
     document.addEventListener('keydown', (e) => { this.keys[e.code] = true; });
     document.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+    // STAGE-1 MAJOR-2: phím kẹt sau khi chuyển tab — keyup không bao giờ
+    // tới khi cửa sổ mất focus, nên W còn true là người chơi cứ đi mãi.
+    // Xóa sạch phím ở cả 3 sự kiện (blur + visibilitychange + pagehide).
+    const clearKeys = () => { this.keys = {}; this.joy = { x: 0, y: 0, active: false }; };
+    window.addEventListener('blur', clearKeys);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearKeys(); });
+    window.addEventListener('pagehide', clearKeys);
 
     if (!this.isTouch) {
       this.dom.addEventListener('click', () => {
@@ -185,30 +192,42 @@ export class Player {
     }
     // PHYSICS: truot doc tuong theo tung truc (nhu xe), thay day ra cung:
     // truc nao tien gan collider hon thi giu nguyen, truc kia van di — di
-    // doc tuong khong dinh/khung. Luat "mem" nay cung cho thoat khi lo
-    // dung chong collider (di ra xa luon duoc phep) — khong ket o spawn.
+    // doc tuong khong dinh/khung.
+    // STAGE-1 M2: luật cũ "đã ở trong collider thì bỏ qua collider hoàn
+    // toàn" là lỗ xuyên tường: xuống xe lọt vào biên chuồng rồi đi bộ
+    // thẳng xuyên qua chuồng sang phía xa (blocker B1). Luật mới, dùng
+    // clearance có dấu (world.js):
+    //  - Bước làm GIẢM clearance (tiến vào, hoặc đi ngang qua tâm vật từ
+    //    phía trong) thì CHẶN — kể cả khi đang ở trong vật.
+    //  - Bước làm TĂNG clearance thì cho qua — thoát ra phía GẦN nhất,
+    //    không bao giờ đi xuyên qua tâm sang phía xa.
+    //  - Người chơi lỡ kẹt trong vật được đẩy ra biên gần nhất ngay đầu
+    //    tick (resolveOverlaps) — đó là đường thoát an toàn, thay cho
+    //    luật bỏ-qua-collider cũ. Xe đỗ của mình (solidInside) được miễn
+    //    đẩy-ra vì xuống xe ở 2.2m < biên 2.65m là trạng thái cố tình.
+    // STAGE-1 M5: cửa chặn (hard) thì bước tổng xuyên vào là HỦY CẢ BƯỚC
+    // (không trượt theo trục) — nếu không bước ngang giữ khoảng cách
+    // >= biên vẫn lọt, người chơi "orbit" quanh vòng tròn 0.9m và đi
+    // xuyên cửa dù collider vẫn sống.
     const R = 0.45;
+    resolveOverlaps(this.colliders, this.pos, R);
     const blocked = (nx, nz, ox, oz) => {
       for (const c of this.colliders) {
-        const dNew = Math.hypot(nx - c.x, nz - c.z);
-        if (dNew >= c.r + R) continue;
-        const dOld = Math.hypot(ox - c.x, oz - c.z);
-        // PHYSICS (fix ket trong collider): neu nguoi choi DA o trong
-        // collider (do spawn/teleport chong lan), cho phep buoc thoat theo
-        // moi huong — neu khong, buoc di ve phia lam giam khoang cach
-        // toi tam (du chi tam thoi, vi di ngang qua duong tam) se bi
-        // chan mai mai va nguoi choi ket cung tai cho. Ngoai le duy nhat:
-        // xe do cua minh (solidInside) van giu luat mem de xe luon dac
-        // ke ca khi xuong xe ngay sat xe (2.2m < bien 2.65m).
-        if (dOld < c.r + R && !c.solidInside) continue;
+        const dNew = colliderClearance(c, nx, nz);
+        if (dNew >= R) continue;
+        const dOld = colliderClearance(c, ox, oz);
         if (dNew < dOld) return true;
       }
       return false;
     };
-    const nx = this.pos.x + this.vx * dt;
-    if (!blocked(nx, this.pos.z, this.pos.x, this.pos.z)) this.pos.x = nx;
-    const nz = this.pos.z + this.vz * dt;
-    if (!blocked(this.pos.x, nz, this.pos.x, this.pos.z)) this.pos.z = nz;
+    const hardStop = hardStepBlocked(this.colliders,
+      this.pos.x + this.vx * dt, this.pos.z + this.vz * dt, this.pos.x, this.pos.z, R);
+    if (!hardStop) {
+      const nx = this.pos.x + this.vx * dt;
+      if (!blocked(nx, this.pos.z, this.pos.x, this.pos.z)) this.pos.x = nx;
+      const nz = this.pos.z + this.vz * dt;
+      if (!blocked(this.pos.x, nz, this.pos.x, this.pos.z)) this.pos.z = nz;
+    }
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, -WORLD.bound, WORLD.bound);
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -WORLD.bound, WORLD.bound);
     // Phase 2b: biển chặn hẳn — tâm người không qua 489.5 (thân 0.45 +

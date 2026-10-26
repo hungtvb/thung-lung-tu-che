@@ -2,7 +2,7 @@
 // Phụ kiện bolt-on (lốp chunky, khung mui) là primitive — ngoại lệ duy nhất được phép;
 // còn lại (wagon, ghế, đèn, thùng xăng, thùng hàng) đều là model GLB thật.
 import * as THREE from 'three';
-import { place, WORLD, distToRoad } from './world.js';
+import { place, WORLD, distToRoad, colliderClearance, hardStepBlocked } from './world.js';
 import { RES_LABEL } from './collect.js';
 
 // Phase 2b: bán kính thân xe (1 vòng tròn tại tâm) + luật chặn "mềm":
@@ -15,15 +15,13 @@ import { RES_LABEL } from './collect.js';
 export const VEHICLE_RADIUS = 2.2;
 export function axisBlocked(colliders, nx, nz, ox, oz, R) {
   for (const c of colliders) {
-    const dNew = Math.hypot(nx - c.x, nz - c.z);
-    if (dNew >= c.r + R) continue;
-    const dOld = Math.hypot(ox - c.x, oz - c.z);
-    // PHYSICS (fix ket trong collider, nhu player.js): xe DA o trong
-    // collider (chi xay ra khi teleport/debug) thi cho thoat tu do theo
-    // moi huong — neu khong buoc lam giam khoang cach toi tam se bi
-    // chan mai mai. Xe khong bao gio o trong collider o gameplay
-    // thuong (luat mem chan tu ngoai), nen khong co ngoai le o day.
-    if (dOld < c.r + R) continue;
+    const dNew = colliderClearance(c, nx, nz);
+    if (dNew >= R) continue;
+    const dOld = colliderClearance(c, ox, oz);
+    // STAGE-1 M2 (như player.js): xe ĐÃ ở trong collider thì KHÔNG còn
+    // được bỏ qua collider — bước làm giảm clearance thì chặn, chỉ bước
+    // làm tăng clearance (thoát ra phía gần) mới được qua. Nhờ vậy xe
+    // không bao giờ lái xuyên qua tâm vật sang phía xa.
     if (dNew < dOld) return true;
   }
   return false;
@@ -80,6 +78,12 @@ export class Vehicle {
     this.vkeys = {};   // phím ảo mobile (nút GA/PHANH trên màn hình)
     document.addEventListener('keydown', (e) => { this.keys[e.code] = true; });
     document.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
+    // STAGE-1 MAJOR-2 (như player.js): chuyển tab thì keyup không tới —
+    // xóa phím lái + phím ảo để xe không tự chạy tiếp khi quay lại.
+    const clearKeys = () => { this.keys = {}; this.vkeys = {}; this.steerJoy = 0; };
+    window.addEventListener('blur', clearKeys);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) clearKeys(); });
+    window.addEventListener('pagehide', clearKeys);
   }
 
   // Nút chạm mobile: ui.js gọi để giả lập phím lái
@@ -382,8 +386,15 @@ export class Vehicle {
     const dz = -Math.sin(this.velAngle) * this.speed * dt;
     const R = VEHICLE_RADIUS;
     let blocked = false;
-    if (!axisBlocked(this.colliders, p.x + dx, p.z, p.x, p.z, R)) p.x += dx; else blocked = true;
-    if (!axisBlocked(this.colliders, p.x, p.z + dz, p.x, p.z, R)) p.z += dz; else blocked = true;
+    // STAGE-1 M5: cửa chặn (hard) thì bước tổng xuyên vào là hủy cả bước
+    // (xe không được trượt quanh cửa như người đi bộ) — vẫn giữ nguyên
+    // luật trượt-mềm cho mọi collider khác (wall-slide chuồng đã kiểm).
+    if (hardStepBlocked(this.colliders, p.x + dx, p.z + dz, p.x, p.z, R)) {
+      blocked = true;
+    } else {
+      if (!axisBlocked(this.colliders, p.x + dx, p.z, p.x, p.z, R)) p.x += dx; else blocked = true;
+      if (!axisBlocked(this.colliders, p.x, p.z + dz, p.x, p.z, R)) p.z += dz; else blocked = true;
+    }
     // M1 FIX: phan hoi cham tuong CHI theo throttle 0.35s (nhu tieng thud),
     // khong phai moi tick — neu khong o 60fps xe mai tuong rot xuong
     // ~3 km/h + rung lien tuc. Giua cac nhip, xe ga lai binh thuong.

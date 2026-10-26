@@ -5,7 +5,7 @@
 // tieng blip -> sfx.js, muc tieu + quest -> objectives.js, phim tat -> input.js.
 // main chi con: khoi dong, vong tick, noi day cac he thong, luu game.
 import * as THREE from 'three';
-import { makeLoader, loadMaster, buildWorld, WORLD } from './world.js';
+import { makeLoader, loadMaster, buildWorld, WORLD, colliderClearance, resolveOverlaps } from './world.js';
 import { CollectSystem, NODE_DEFS, RES_LABEL, BACKPACK_CAP } from './collect.js';
 import { Player } from './player.js';
 import { Vehicle, STAGES } from './vehicle.js';
@@ -100,7 +100,15 @@ function gatherSave() {
     storage: { ...collect.storage },
     takenNodeIndexes: collect.getTakenIndexes(),
     vehicle: vehicle.exportState(),
-    player: { x: +player.pos.x.toFixed(2), z: +player.pos.z.toFixed(2), yaw: +player.yaw.toFixed(4) },
+    // STAGE-1 MAJOR-1: đang lái thì player.update() không chạy nên
+    // player.pos đóng băng ở điểm lên xe — ghi nó vào save là load lại
+    // người chơi bị tách khỏi xe. Ghi vị trí THẬT (xe khi đang lái).
+    // doSave() vốn đã dùng đúng vị trí này cho lastSavePos; chỉ
+    // gatherSave() là quên. Format save vẫn v3, migration không đổi.
+    player: (() => {
+      const live = driving && vehicle ? vehicle.pos : player.pos;
+      return { x: +live.x.toFixed(2), z: +live.z.toFixed(2), yaw: +player.yaw.toFixed(4) };
+    })(),
     finale, sunset: +sunset.toFixed(3),
     discoveredDistricts: [...discovered],
     // V3 Wave 2: key các khu đã tìm được vật phẩm riêng.
@@ -211,6 +219,9 @@ async function init() {
   await Promise.all([...new Set([...NODE_DEFS, ...TREASURE_DEFS].map((n) => n.slug))].map(async (slug) => {
     if (!(slug in masters)) masters[slug] = await loadMaster(loader, slug);
   }));
+  // STAGE-1 MAJOR-3: node vật liệu/vật phẩm sống suốt phiên — master của
+  // chúng không được evict khi gỡ khu (xem unloadDistrict).
+  if (worldState.pinSlugs) worldState.pinSlugs([...new Set([...NODE_DEFS, ...TREASURE_DEFS].map((n) => n.slug))]);
 
   collect = new CollectSystem(scene, masters, worldState.colliders);
   // V3 Wave 2: vật phẩm riêng theo khu (hệ thống riêng, không lẫn túi vật liệu).
@@ -529,12 +540,26 @@ function interact() {
     ui.setDriveHud(false);
     hud.setDriving(false);
     const h = vehicle.heading;
-    player.pos.set(
-      THREE.MathUtils.clamp(vehicle.pos.x - Math.sin(h) * 2.2, -WORLD.bound, WORLD.bound),
-      0,
-      // Phase 2b: xuống xe cũng không được đứng dưới biển (z<=489.5).
-      Math.min(THREE.MathUtils.clamp(vehicle.pos.z - Math.cos(h) * 2.2, -WORLD.bound, WORLD.bound), 489.5)
-    );
+    // STAGE-1 M1: xuống xe ở 2.2m KHÔNG kiểm collider là đường vào của
+    // blocker B1 (đáp xuống trong biên chuồng rồi đi xuyên chuồng). Nay
+    // thử phía hiện tại trước, rồi phía đối diện; mỗi ứng viên đều được
+    // đẩy ra khỏi mọi collider (trừ xe đỗ của mình — resolveOverlaps đã
+    // miễn solidInside) sao cho clearance >= 0.45m mới nhận. Ứng viên
+    // vẫn kẹt sau khi đẩy thì thử phía kia; hết cách mới nhận ứng viên
+    // đã đẩy (tick đi bộ sau đó sẽ đẩy tiếp ra biên gần nhất).
+    const R = 0.45;
+    const sx = -Math.sin(h), sz = -Math.cos(h);
+    let spot = null;
+    for (const side of [1, -1]) {
+      const cand = { x: vehicle.pos.x + sx * 2.2 * side, z: vehicle.pos.z + sz * 2.2 * side };
+      resolveOverlaps(player.colliders, cand, R);
+      cand.x = THREE.MathUtils.clamp(cand.x, -WORLD.bound, WORLD.bound);
+      cand.z = Math.min(THREE.MathUtils.clamp(cand.z, -WORLD.bound, WORLD.bound), 489.5);
+      const inside = player.colliders.some((c) => !c.solidInside && colliderClearance(c, cand.x, cand.z) < R);
+      if (!inside) { spot = cand; break; }
+      if (!spot) spot = cand;
+    }
+    player.pos.set(spot.x, 0, spot.z);
     player.yaw = Math.atan2(-Math.cos(h), Math.sin(h));
     player.enabled = true;
     refreshObjective();

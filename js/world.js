@@ -116,7 +116,12 @@ function roadPlacements() {
 export const PLACEMENTS = [
   // VISUAL V6: barn + farmhouse dùng bản bevel (vuốt cạnh) — cùng vị trí,
   // cùng size/collider, chỉ mềm cạnh (xem models/*-sm.glb, tỉ lệ tris ≤1.5×).
-  { slug: 'big-red-barn-sm', x: -64, z: 12, rotY: Math.PI / 2, size: 13, mode: 'footprint', collider: 6.4 },
+  // STAGE-1 M3: chuồng dùng OBB thay vòng tròn 6.4 — footprint GLB đo thật
+  // 8.92×7.8, scale 13/8.92=1.457 -> nửa cạnh local (6.5, 5.68), rotY π/2 cho
+  // nửa cạnh world (5.68, 6.5). Vòng tròn cũ dừng ở 6.85m trong khi mặt
+  // theo tia NE ở 8.03m, góc 8.63m (lẹm 1.07m). collider 6.4 giữ lại chỉ để
+  // tham chiếu; gameplay + camera dùng OBB (r bao = 8.63).
+  { slug: 'big-red-barn-sm', x: -64, z: 12, rotY: Math.PI / 2, size: 13, mode: 'footprint', collider: 6.4, colliderRect: { hx: 6.5, hz: 5.68 } },
   { slug: 'farmhouse-sm', x: -63, z: 46, rotY: Math.PI / 3, size: 11, mode: 'footprint', collider: 5.4 },
   { slug: 'farm-stand', x: 4.8, z: 53.9, rotY: Math.PI, size: 5, mode: 'footprint', collider: 2.2 },
   { slug: 'chicken-coop', x: -54, z: 56, rotY: 0.4, size: 3.5, mode: 'footprint', collider: 1.7 },
@@ -548,7 +553,7 @@ function makeTerrainBlob(it, groundColor) {
 // Thứ tự quan trọng: vật không chặn → cửa/vòm → tường nội thất →
 // từng nhóm theo slug. Farm và gap giữ collider tay, không qua đây.
 const NO_COLLIDE_SUBSTR = ['tile', 'road', 'street', 'sidewalk', 'deck', 'platform', 'track', 'floor', 'rug', 'carpet', 'puddle', 'pool', 'canal', 'river', 'shore', 'grass', 'tuft', 'weed', 'scatter', 'reed', 'flower', 'moss', 'ground', 'dirt', 'path', 'snow', 'sand', 'rocky'];
-const HOUSE_RE = /(house|building|store|shop|tower|shed|station|barn|hut|cottage|villa|apartment|office|hotel|condo|bungalow|dwelling|forge|smithy|boathouse|depot|church|chapel|temple|shrine|school|market|library|factory|warehouse|mill|workshop|stable|tavern|bakery|castle|fort|keep|manor|lodge|garage|hall|signal-box|habitat-module|lab-module)/;
+const HOUSE_RE = /(house|building|store|shop|tower|shed|station|barn|hut|cottage|villa|apartment|office|hotel|condo|bungalow|dwelling|forge|smithy|boathouse|depot|church|chapel|temple|shrine|school|market|library|factory|warehouse|mill|workshop|stable|tavern|bakery|castle|fort|keep|manor|lodge|garage|hall|signal-box|habitat-module|lab-module|shack)/;
 const WALL_RE = /(fence|palisade|pillar|column|stela|monument|barrier|barricade|buffer|railing|hedge)/;
 const TREE_RE = /(tree|palm|conifer|oak|pine|maple|birch|cypress|willow|mangrove|baobab|spruce|fir|cedar|elm|ash|poplar)/;
 const ROCK_RE = /(boulder|rock|statue|monolith|iceberg|ridge|menhir|obelisk|totem|growler|capital|chunks)/;
@@ -620,6 +625,131 @@ export function colliderFor(it) {
   if (/(signal|post|hoop)/.test(slug)) return 0.4;
   if (it.size >= 5.5) return it.size * 0.35;
   return 0;
+}
+
+// ================= STAGE-1 (bug hunt 26/10): collider hình học ============
+// Collider cũ chỉ là vòng tròn {x, z, r}. Hai dạng mới:
+//  - OBB: {x, z, r, hx, hz, rotY} — hộp chữ nhật xoay (chuồng, nhà khu).
+//    hx/hz là NỬA cạnh theo hệ tọa độ LOCAL (trước khi xoay rotY); r là
+//    vòng tròn bao (dùng cho camera, vốn chỉ hiểu r) = hypot(hx, hz).
+//  - hard: cửa chặn trong tường (4 cửa exact-slug) — bước đi/xe mà xuyên
+//    vào hard collider thì HỦY CẢ BƯỚC (không trượt theo trục), nếu không
+//    luật trượt-mềm cho phép "orbit" quanh vòng tròn nhỏ và đi xuyên cửa.
+// Khoảng trống (clearance) có dấu: ngoài vật = khoảng cách tới biên (>0),
+// trong vật = ÂM (trừ khoảng cách tới mặt gần nhất). Nhờ dấu này mà luật
+// chặn mới phân biệt được "đang tiến vào" (clearance giảm) với "đang thoát
+// ra" (clearance tăng) — kể cả khi người chơi đã ở trong vật.
+export function colliderClearance(c, x, z) {
+  if (c.hx !== undefined && c.hz !== undefined) {
+    const dx = x - c.x, dz = z - c.z;
+    const cos = Math.cos(c.rotY || 0), sin = Math.sin(c.rotY || 0);
+    // world -> local (nghịch đảo của rotation.y: worldX = cos*lx + sin*lz,
+    // worldZ = -sin*lx + cos*lz).
+    const lx = cos * dx - sin * dz, lz = sin * dx + cos * dz;
+    const qx = Math.abs(lx) - c.hx, qz = Math.abs(lz) - c.hz;
+    if (qx <= 0 && qz <= 0) return -Math.min(c.hx - Math.abs(lx), c.hz - Math.abs(lz));
+    return Math.hypot(Math.max(qx, 0), Math.max(qz, 0));
+  }
+  return Math.hypot(x - c.x, z - c.z) - c.r;
+}
+
+// Đẩy một điểm ra khỏi collider sao cho clearance >= R (điểm đích nằm
+// NGAY NGOÀI biên, phía mặt gần nhất — không bao giờ xuyên sang phía xa).
+export function colliderPushOut(c, x, z, R) {
+  if (c.hx !== undefined && c.hz !== undefined) {
+    const dx = x - c.x, dz = z - c.z;
+    const cos = Math.cos(c.rotY || 0), sin = Math.sin(c.rotY || 0);
+    const lx = cos * dx - sin * dz, lz = sin * dx + cos * dz;
+    const ax = Math.abs(lx), az = Math.abs(lz);
+    let ox, oz;
+    if (ax <= c.hx && az <= c.hz) {
+      // Đang trong hộp: thoát qua mặt gần nhất.
+      const ex = c.hx - ax, ez = c.hz - az;
+      if (ex <= ez) { ox = Math.sign(lx || 1) * (c.hx + R); oz = lz; }
+      else { ox = lx; oz = Math.sign(lz || 1) * (c.hz + R); }
+    } else {
+      const qx = Math.max(-c.hx, Math.min(c.hx, lx)), qz = Math.max(-c.hz, Math.min(c.hz, lz));
+      let vx = lx - qx, vz = lz - qz;
+      const vl = Math.hypot(vx, vz);
+      if (vl < 1e-6) {
+        const ex = c.hx - ax, ez = c.hz - az;
+        if (ex <= ez) { vx = Math.sign(lx || 1); vz = 0; } else { vx = 0; vz = Math.sign(lz || 1); }
+        ox = qx + vx * R; oz = qz + vz * R;
+      } else { ox = qx + (vx / vl) * R; oz = qz + (vz / vl) * R; }
+    }
+    // local -> world.
+    return [c.x + cos * ox + sin * oz, c.z - sin * ox + cos * oz];
+  }
+  let dx = x - c.x, dz = z - c.z;
+  let d = Math.hypot(dx, dz);
+  if (d < 1e-6) { dx = 1; dz = 0; d = 1; }
+  const t = (c.r + R) / d;
+  return [c.x + dx * t, c.z + dz * t];
+}
+
+// Bước tổng (cả 2 trục) mà xuyên vào hard collider đang tiến gần -> chặn
+// toàn bộ bước. Dùng cho cửa (player + xe); collider mềm giữ luật trượt.
+export function hardStepBlocked(colliders, nx, nz, ox, oz, R) {
+  for (const c of colliders) {
+    if (!c.hard) continue;
+    const dNew = colliderClearance(c, nx, nz);
+    if (dNew < R && dNew < colliderClearance(c, ox, oz)) return true;
+  }
+  return false;
+}
+
+// Đẩy vị trí ra khỏi mọi collider đang chồng lấn (đường thoát an toàn cho
+// người chơi lỡ kẹt trong vật). Bỏ qua collider solidInside (xe đỗ của
+// mình — người chơi cố tình đứng trong biên xe khi xuống xe ở 2.2m).
+// pos là {x, z}, sửa tại chỗ.
+export function resolveOverlaps(colliders, pos, R) {
+  for (let pass = 0; pass < 4; pass++) {
+    let moved = false;
+    for (const c of colliders) {
+      if (c.solidInside) continue;
+      if (colliderClearance(c, pos.x, pos.z) < R) {
+        const [nx, nz] = colliderPushOut(c, pos.x, pos.z, R);
+        pos.x = nx; pos.z = nz; moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+}
+
+// 4 cửa chặn trong tường (khớp exact-slug với luật 0.9 trong colliderFor).
+const BLOCKED_DOOR_SLUGS = new Set(['bedroom-wall-door', 'dun-cell-bar-door', 'dun-heavy-door', 'blast-door']);
+export function colliderHard(it) { return BLOCKED_DOOR_SLUGS.has(it.slug || ''); }
+
+// OBB cho nhà khu từ GLB master: place() scale footprint = size / max(x, z)
+// (hoặc size / y cho mode height) rồi xoay rotY — hộp này chính là footprint
+// mesh, không phải vòng tròn size*0.38 nuốt góc. Trả null nếu không phải nhà.
+export function colliderRectFor(it, master) {
+  if (!master || !HOUSE_RE.test(it.slug || '')) return null;
+  const denom = it.mode === 'height' ? master.size.y : Math.max(master.size.x, master.size.z);
+  if (!denom) return null;
+  const s = it.size / denom;
+  return { hx: master.size.x * s / 2, hz: master.size.z * s / 2, rotY: it.rotY || 0 };
+}
+
+// STAGE-1 MAJOR-3: giải phóng master đã parse khỏi cache (kèm dispose GPU).
+// Chỉ gọi cho slug độc quyền của khu đã gỡ (xem unloadDistrict) — slug còn
+// dùng bởi farm/khu khác KHÔNG được gọi hàm này.
+export function disposeMaster(slug) {
+  const entry = cache.get(slug);
+  cache.delete(slug);
+  if (!entry || !entry.scene) return;
+  const geos = new Set(), mats = new Set();
+  entry.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.geometry) geos.add(o.geometry);
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of list) if (m) mats.add(m);
+  });
+  for (const g of geos) g.dispose();
+  for (const m of mats) {
+    for (const v of Object.values(m)) if (v && v.isTexture) v.dispose();
+    m.dispose();
+  }
 }
 
 function buildMegaRoads(scene) {
@@ -772,6 +902,11 @@ export async function buildWorld(scene, loader) {
   const state = {
     colliders: [], animals: [], lanternLights: [], campfireLight: null,
     emberPoints: null, gateTriggered: false, districts: {}, zones: null, masters: {},
+    // STAGE-1 MAJOR-3: slug KHÔNG bao giờ bị evict khi gỡ khu — farm/gap/
+    // decor ven bờ + (main.js bổ sung) node vật liệu/vật phẩm khu. Các slug
+    // này có mesh sống suốt phiên (farm, node, xe) dùng chung master cache.
+    pinnedSlugs: new Set(),
+    pinSlugs(arr) { for (const s of arr || []) this.pinnedSlugs.add(s); },
   };
   const farm = new THREE.Group();
   scene.add(farm);
@@ -836,12 +971,17 @@ export async function buildWorld(scene, loader) {
   const masters = {};
   await Promise.all([...slugsNeeded].map(async (slug) => { masters[slug] = await loadMaster(loader, slug); }));
   state.masters = masters;
+  for (const s of slugsNeeded) state.pinnedSlugs.add(s);
+  state.pinnedSlugs.add('arctic-snow-drift'); // decor ven bờ, nạp riêng sau
 
   const addTo = (parent, cfg, colliderSink) => {
     const g = place(masters[cfg.slug], cfg);
     if (!g) return null;
     parent.add(g);
-    if (cfg.collider && colliderSink) colliderSink.push({ x: cfg.x, z: cfg.z, r: cfg.collider });
+    if (cfg.colliderRect && colliderSink) {
+      // OBB: r = vòng tròn bao (camera vẫn dùng r), hx/hz local + rotY.
+      colliderSink.push({ x: cfg.x, z: cfg.z, r: Math.hypot(cfg.colliderRect.hx, cfg.colliderRect.hz), hx: cfg.colliderRect.hx, hz: cfg.colliderRect.hz, rotY: cfg.rotY || 0 });
+    } else if (cfg.collider && colliderSink) colliderSink.push({ x: cfg.x, z: cfg.z, r: cfg.collider });
     return g;
   };
   PLACEMENTS.forEach((c) => addTo(farm, c, state.colliders));
@@ -1189,6 +1329,8 @@ export async function buildWorld(scene, loader) {
         'smithy-forge': 'smithy-forge-sm',
       };
       const slugs = [...new Set(D.items.flatMap((i) => [i.slug, MODEL_REMAP[i.slug]].filter(Boolean)))];
+      D.slugs = slugs; // STAGE-1 MAJOR-3: để unload biết khu này dùng slug nào
+      D.cloudMats = []; // STAGE-1 V-1: vật liệu mây GLB của khu (dim theo đêm)
       await Promise.all(slugs.map(async (s) => { state.masters[s] = await loadMaster(loader, s); }));
       for (const it of D.items) {
         // BEAUTY PASS — bầu trời là việc của gradient + fog toàn cảnh, KHÔNG
@@ -1231,7 +1373,10 @@ export async function buildWorld(scene, loader) {
           // chạm master cache dùng chung (place() clone chia sẻ material).
           if (it.slug.includes('cloud')) {
             g.traverse((o) => {
-              if (o.isMesh) o.material = new THREE.MeshBasicMaterial({ color: 0xf2f5f6, vertexColors: !!o.geometry.attributes.color });
+              if (o.isMesh) {
+                o.material = new THREE.MeshBasicMaterial({ color: 0xf2f5f6, vertexColors: !!o.geometry.attributes.color });
+                D.cloudMats.push(o.material); // STAGE-1 V-1: dim theo đêm ở state.update
+              }
             });
           }
           g.updateMatrixWorld(true);
@@ -1241,7 +1386,16 @@ export async function buildWorld(scene, loader) {
         D.group.add(g);
         const cr = colliderFor(src);
         if (cr > 0) {
-          D.colliderList.push({ x: it.x, z: it.z, r: cr, district: id });
+          // STAGE-1 M4: nhà khu dùng OBB từ GLB master thay vòng tròn
+          // size*0.38 (size 13: vòng 4.94, góc footprint tới ~9.19m — lẹm
+          // 3.45m). OBB tính từ master của slug ĐÃ REMAP (cùng model hiển
+          // thị). Nhà farm KHÔNG qua đây (collider tay trong PLACEMENTS).
+          const rect = colliderRectFor(src, state.masters[src.slug]);
+          if (rect) {
+            D.colliderList.push({ x: it.x, z: it.z, r: Math.hypot(rect.hx, rect.hz), hx: rect.hx, hz: rect.hz, rotY: rect.rotY, district: id, hard: colliderHard(src) });
+          } else {
+            D.colliderList.push({ x: it.x, z: it.z, r: cr, district: id, hard: colliderHard(src) });
+          }
         }
       }
       console.log(`[stream] Đã dựng khu ${id} (${D.items.length} model)`);
@@ -1256,11 +1410,58 @@ export async function buildWorld(scene, loader) {
     const D = state.districts[id];
     if (!D || D.status !== 'loaded') return;
     scene.remove(D.group);
-    D.status = 'idle';   // group + master đã parse đều được cache, quay lại là hiện ngay
+    D.status = 'idle';
     for (let i = state.colliders.length - 1; i >= 0; i--) {
       if (state.colliders[i].district === id) state.colliders.splice(i, 1);
     }
-    console.log(`[stream] Đã gỡ khu ${id} khỏi scene (vẫn cache)`);
+    // STAGE-1 MAJOR-3: gỡ khu trước đây chỉ scene.remove — clone trong
+    // group chia sẻ geometry/material với master đã parse nên GPU buffer
+    // sống mãi qua cache (tour 13 khu -> ~1GB heap). Nay:
+    //  1. Slug còn dùng bởi farm/khu đang nạp/khu đang mở thì GIỮ (pin +
+    //     stillUsed) — farm dùng chung slug (boulder...) không được đụng.
+    //  2. Asset riêng của group (blob nền, vật liệu mây GLB) mà không thuộc
+    //     master còn giữ thì dispose tại chỗ.
+    //  3. Master độc quyền của khu này thì dispose + xóa khỏi cache và
+    //     state.masters. Vào lại khu: loadDistrict dựng lại group từ đầu
+    //     (D.group = null) và parse lại GLB (HTTP cache lo phần tải).
+    const stillUsed = new Set();
+    for (const [oid, OD] of Object.entries(state.districts)) {
+      if (oid !== id && (OD.status === 'loaded' || OD.status === 'loading') && OD.slugs) {
+        for (const s of OD.slugs) stillUsed.add(s);
+      }
+    }
+    const keptAssets = new Set();
+    const keepSlugAssets = (s) => {
+      const e = cache.get(s);
+      if (!e || !e.scene) return;
+      e.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.geometry) keptAssets.add(o.geometry);
+        const list = Array.isArray(o.material) ? o.material : [o.material];
+        for (const m of list) if (m) keptAssets.add(m);
+      });
+    };
+    for (const s of state.pinnedSlugs) keepSlugAssets(s);
+    for (const s of stillUsed) keepSlugAssets(s);
+    D.group.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.geometry && !keptAssets.has(o.geometry)) o.geometry.dispose();
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of list) {
+        if (!m || keptAssets.has(m)) continue;
+        for (const v of Object.values(m)) if (v && v.isTexture) v.dispose();
+        m.dispose();
+      }
+    });
+    if (D.slugs) {
+      for (const s of D.slugs) {
+        if (state.pinnedSlugs.has(s) || stillUsed.has(s)) continue;
+        disposeMaster(s);
+        delete state.masters[s];
+      }
+    }
+    D.group = null; D.colliderList = []; D.cloudMats = [];
+    console.log(`[stream] Đã gỡ khu ${id} khỏi scene + giải phóng master độc quyền`);
   }
   state.districtNameAt = (x, z) => {
     if (!zones) return null;
@@ -1285,6 +1486,15 @@ export async function buildWorld(scene, loader) {
       if (c.sp.position.x > 650) c.sp.position.x = -650;
       c.sp.material.opacity = 0.85 * (1 - 0.55 * (nightness || 0));
       c.sp.material.color.copy(_cloudCol);
+    }
+    // STAGE-1 V-1: cụm mây GLB trước đây dùng MeshBasicMaterial trắng cố
+    // định nên đêm vẫn sáng trưng. Nay đổi màu theo đúng công thức sprite
+    // (trắng -> hoàng hôn -> tối dần theo nightness). Chỉ dim màu, không
+    // đổi opacity (mây GLB đang opaque; đổi transparent sẽ xáo trộn thứ
+    // tự vẽ với địa hình bên dưới).
+    for (const D of Object.values(state.districts)) {
+      if (D.status !== 'loaded' || !D.cloudMats) continue;
+      for (const m of D.cloudMats) m.color.copy(_cloudCol);
     }
     const glow = Math.max(sunset, nightness || 0);
     // streaming theo vị trí người chơi/xe
