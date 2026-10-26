@@ -5,7 +5,7 @@
 // tieng blip -> sfx.js, muc tieu + quest -> objectives.js, phim tat -> input.js.
 // main chi con: khoi dong, vong tick, noi day cac he thong, luu game.
 import * as THREE from 'three';
-import { makeLoader, loadMaster, buildWorld, WORLD, colliderClearance, resolveOverlaps } from './world.js';
+import { makeLoader, loadMaster, loadMasters, buildWorld, WORLD, colliderClearance, resolveOverlaps } from './world.js';
 import { CollectSystem, NODE_DEFS, RES_LABEL, BACKPACK_CAP } from './collect.js';
 import { Player } from './player.js';
 import { Vehicle, STAGES } from './vehicle.js';
@@ -124,11 +124,22 @@ function gatherSave() {
     tripStamp,
   };
 }
+let saveFailToastAt = 0;
 function doSave(reason = 'auto') {
   const data = gatherSave();
   if (!data) return null;
   const saved = writeSave(data);
   if (saved && reason !== 'auto') ui.flashSaved();
+  // STAGE-2 perf MINOR-5: lưu hỏng trước đây chỉ warn trong console —
+  // nay báo bằng toast không chặn gameplay. Autosave hỏng thì báo tối
+  // đa 1 lần / 60s (không spam mỗi chu kỳ 5s); lưu tay thì báo ngay.
+  if (!saved) {
+    const now = Date.now();
+    if (reason !== 'auto' || now - saveFailToastAt > 60000) {
+      saveFailToastAt = now;
+      ui.toast('Không lưu được tiến trình - bộ nhớ trình duyệt có thể đã đầy', 4500);
+    }
+  }
   lastSavePos.copy(driving && vehicle ? vehicle.pos : player.pos);
   return saved;
 }
@@ -147,6 +158,9 @@ function buildJournalRows() {
 }
 
 function openJournal() {
+  // STAGE-2 B4 (luật 1 overlay): mở Sổ thì đóng menu tạm dừng nếu đang
+  // mở — trước đây Sổ vẽ đè lên pause, nút "Tiếp tục" bị che.
+  if (paused) setPaused(false);
   const rows = buildJournalRows();
   const found = treasures ? treasures.count : 0;
   const trip = tripStamp ? ' - Tem Bộ chuyến: có' : '';
@@ -197,6 +211,8 @@ function startNewSeason() {
 
 function setPaused(on) {
   if (!started) return;
+  // STAGE-2 B4 (luật 1 overlay): mở pause thì đóng Sổ nếu đang mở.
+  if (on && ui.journalOpen) ui.showJournal(false);
   paused = on;
   ui.showPause(on);
   if (on && document.pointerLockElement) document.exitPointerLock();
@@ -216,9 +232,10 @@ async function init() {
   }
 
   const masters = worldState.masters;
-  await Promise.all([...new Set([...NODE_DEFS, ...TREASURE_DEFS].map((n) => n.slug))].map(async (slug) => {
-    if (!(slug in masters)) masters[slug] = await loadMaster(loader, slug);
-  }));
+  // STAGE-2 perf MINOR-3: preload node/treasure cũng theo đợt 12 (đỡ flood).
+  await loadMasters(loader,
+    [...new Set([...NODE_DEFS, ...TREASURE_DEFS].map((n) => n.slug))].filter((slug) => !(slug in masters)),
+    masters);
   // STAGE-1 MAJOR-3: node vật liệu/vật phẩm sống suốt phiên — master của
   // chúng không được evict khi gỡ khu (xem unloadDistrict).
   if (worldState.pinSlugs) worldState.pinSlugs([...new Set([...NODE_DEFS, ...TREASURE_DEFS].map((n) => n.slug))]);
@@ -447,8 +464,16 @@ async function init() {
     // logic khám phá thật đã verify ở T8 bằng teleport từng khu; hook này chỉ
     // tránh crash OOM khi stream 8 khu model thật cùng lúc trên SwiftShader).
     setDiscovered(names) { for (const n of names) discovered.add(n); },
+    // TEST-ONLY (STAGE-2): thay toàn bộ tập khu đã khám phá (setDiscovered
+    // chỉ cộng thêm nên không thể quay về trạng thái "cổng đóng" sau khi
+    // đã đặt 8 khu — hook này cho phép test đóng/mở cổng trên cùng 1 page).
+    resetDiscovered(names) { discovered = new Set(names || []); },
     get tripStamp() { return tripStamp; },
     setPlayTime: (v) => { playTime = v; },
+    // TEST-ONLY (STAGE-2 focused re-probe): đọc nightness/sunset hiện tại
+    // của tick — để phân biệt "code dim mây sai" với "lúc đo chưa phải đêm".
+    get nightness() { return nightness; },
+    get sunset() { return sunset; },
     viewMode: () => player.viewMode,
     toggleView: () => { const m = player.toggleView(); if (character) character.setFirstPerson(m === 'first'); return m; },
     // TEST-ONLY (Phase 2c L5): kich sweep ngam sao ma khong can dem that.
@@ -459,6 +484,45 @@ async function init() {
     ambientState: () => ambient.state(),
     // TEST-ONLY: giong nut am thanh (SFX + ambient cung tat/mo).
     setSoundEnabled: (v) => { sfx.setEnabled(v); ambient.setEnabled(v); ui.setSoundLabel(v); },
+    // TEST-ONLY (STAGE-2): số liệu mây/đom đóm/vòm trời để verify V-1,
+    // V-7, V-8, V-3 bằng số (màu vật liệu mây GLB theo khu, màu/opacity
+    // sprite mây, số điểm + cỡ đom đóm, màu uniform vòm trời). Chỉ đọc,
+    // không đổi gameplay.
+    cloudInfo: () => {
+      const out = { sprites: [], glb: {} };
+      if (worldState && worldState.clouds) {
+        for (const c of worldState.clouds) {
+          out.sprites.push({ opacity: +c.sp.material.opacity.toFixed(3), color: '#' + c.sp.material.color.getHexString(), pos: [Math.round(c.sp.position.x), Math.round(c.sp.position.y), Math.round(c.sp.position.z)] });
+        }
+      }
+      if (worldState && worldState.districts) {
+        for (const [id, D] of Object.entries(worldState.districts)) {
+          if (D.status === 'loaded' && D.cloudMats) {
+            // STAGE-2 focused re-probe: kèm shade để tách base = lum/shade
+            // (base đêm phải ≈0.275 nếu nightExtra chạy, ≈0.55 nếu không).
+            out.glb[id] = D.cloudMats.map((m) => ({ hex: '#' + m.color.getHexString(), shade: +(m.userData.shade || 1).toFixed(3) }));
+          }
+        }
+      }
+      return out;
+    },
+    fireflyInfo: () => {
+      const fp = worldState && worldState.fireflyPoints;
+      if (!fp) return null;
+      return {
+        count: fp.geometry.attributes.position.count,
+        size: fp.material.size,
+        opacity: +fp.material.opacity.toFixed(3),
+        visible: fp.visible,
+      };
+    },
+    skyInfo: () => {
+      const u = daylight.skyMat.uniforms;
+      return {
+        horizon: '#' + u.horizonColor.value.getHexString(),
+        top: '#' + u.topColor.value.getHexString(),
+      };
+    },
     bgmSwell: (target, ms) => bgm.swellTo(target, ms),
     fov: () => gameCam.info(),
     // TEST-ONLY (VISUAL): dat truc tiep do hoang hon de chup troi 4 thoi
@@ -602,7 +666,12 @@ function interact() {
   if (node) {
     const got = collect.collect(node);
     if (!got && collect.lastRefusal === 'full') {
-      ui.toast('Balo đầy (12/12) - về gara cất vào kho rồi nhặt tiếp nhé', 3500);
+      // STAGE-2 MINOR-1: nhắn đúng lý do thật — đầy hẳn thì giữ câu cũ,
+      // còn chỗ nhưng không đủ cho vật này thì nói rõ số chỗ còn lại.
+      const info = collect.refusalInfo(node);
+      ui.toast(info.full
+        ? 'Balo đầy (12/12) - về gara cất vào kho rồi nhặt tiếp nhé'
+        : `Balo còn ${info.remaining} chỗ - chưa đủ cho ${node.label} (+${info.need})`, 3500);
       sfx.denied();
     }
     return;
@@ -629,9 +698,11 @@ function interact() {
 
 // Phim tat toan cuc + danh thuc BGM: input.js (H/Tab, P, Esc, E, C)
 // C đổi góc nhìn — player/character chỉ tồn tại sau init nên guard null.
+// STAGE-2 B1: hideStartMenu reset HUD qua callback này (xem ui.js).
+ui.onHudReset = () => hud.resetManual();
 bindGlobalInput({
   hud, bgm, interact, setPaused,
-  getState: () => ({ started, paused }),
+  getState: () => ({ started, paused, journalOpen: ui.journalOpen }),
   onToggleJournal: () => { if (ui.journalOpen) ui.showJournal(false); else openJournal(); },
   onToggleView: () => {
     if (!player) return;
@@ -717,6 +788,12 @@ function tick() {
   if (vehicle.wallTouched) {
     vehicle.wallTouched = false;
     if (thudTimer <= 0) { thudTimer = 0.35; sfx.thud(); }
+  }
+  // STAGE-2 m4: tiếng chạm tường khi ĐI BỘ (player tự throttle 0.8s,
+  // main chỉ phát + reset cờ — cùng mẫu với vehicle.wallTouched).
+  if (!driving && player.wallTouched) {
+    player.wallTouched = false;
+    sfx.softThud();
   }
   // Xe do: chi chan khi dang do (khong lai + da co khung xe). Khi dang lai
   // hoac chua lap xe thi "cat" collider ra xa (1e6) thay vi de r=0 tai cho
@@ -837,7 +914,15 @@ function tick() {
       } else ui.setPrompt(qi2.reason);
     }
     else if (node) {
-      if (!collect.canCarry(node)) ui.setPrompt('Balo đầy (12/12) - về gara cất vào kho');
+      if (!collect.canCarry(node)) {
+        // STAGE-2 MINOR-1: prompt nói đúng trạng thái thật (xem toast
+        // ở interact() — cùng một lý do, không hardcode "12/12" nữa
+        // khi balo mới 11/12 mà vật cần 2 đơn vị).
+        const info = collect.refusalInfo(node);
+        ui.setPrompt(info.full
+          ? 'Balo đầy (12/12) - về gara cất vào kho'
+          : `Balo còn ${info.remaining} chỗ - chưa đủ cho ${node.label} (+${info.need})`);
+      }
       else { ui.setPrompt(`E - Nhặt ${node.label} (+${node.amount} ${RES_LABEL[node.type]})`); inRangeAction = true; }
     }
     else if (vehicle.built && player.pos.distanceTo(vehicle.pos) < 3.4) { ui.setPrompt('E - Lên xe'); inRangeAction = true; }

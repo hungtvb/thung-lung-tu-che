@@ -25,7 +25,7 @@ export const NODE_DEFS = [
   { slug: 'wasteland-tire-stack', type: 'tire', amount: 2, x: 57, z: -3, size: 1.7, mode: 'footprint', label: 'Đống lốp cũ' },
   { slug: 'wasteland-tire-stack', type: 'tire', amount: 2, x: 70, z: 16, size: 1.7, mode: 'footprint', label: 'Đống lốp cũ' },
   // Táo — vườn phía nam, nhặt thêm cho vui (và làm màu sơn Đỏ táo)
-  { slug: 'apple-crate', type: 'apple', amount: 3, x: 14, z: 49.5, size: 0.85, mode: 'footprint', label: 'Thùng táo ở quầy' },
+  { slug: 'apple-crate', type: 'apple', amount: 3, x: 20, z: 54, size: 0.85, mode: 'footprint', label: 'Thùng táo ở quầy' }, // STAGE-2 24a: rời khỏi tim đường SPOKE-3 (cũ 14,49.5 cách tim 0.91m, xe chạy thẳng kẹt đúng biên 2.80m) — nay cách tim 5.57m, ngoài mép đường 4.75m
   { slug: 'apple-crate', type: 'apple', amount: 2, x: -8, z: 56, size: 0.85, mode: 'footprint', label: 'Thùng táo dưới gốc cây' },
   { slug: 'crate-01', type: 'apple', amount: 1, x: 26, z: 58, size: 0.9, mode: 'footprint', label: 'Thùng đồ trong vườn' },
   // --- Cụm vật liệu THƯỞNG ở các khu xa (mega-world, tuỳ chọn khám phá) ---
@@ -101,9 +101,17 @@ export class CollectSystem {
   }
 
   // V2 save: khôi phục túi đồ + các node đã nhặt (ẩn model + vòng sáng)
+  // STAGE-2 perf MINOR-2 (phòng thủ tầng 2, sau save.js): số âm / không
+  // phải số đều về 0 — HUD không bao giờ hiện "-5" nữa.
   restore(takenIndexes, inventory, storage) {
-    if (inventory) this.inventory = { wood: 0, scrap: 0, tire: 0, apple: 0, ...inventory };
-    if (storage) this.storage = { wood: 0, scrap: 0, tire: 0, apple: 0, ...storage };
+    const clean = (bag) => {
+      const b = { wood: 0, scrap: 0, tire: 0, apple: 0, ...(bag || {}) };
+      for (const k of ['wood', 'scrap', 'tire', 'apple'])
+        b[k] = (typeof b[k] === 'number' && isFinite(b[k])) ? Math.max(0, b[k]) : 0;
+      return b;
+    };
+    if (inventory) this.inventory = clean(inventory);
+    if (storage) this.storage = clean(storage);
     const set = new Set(takenIndexes || []);
     for (const n of this.nodes) {
       if (!set.has(n.index)) continue;
@@ -120,6 +128,16 @@ export class CollectSystem {
   canCarry(node) {
     if (!node) return false;
     return this.totalUnits() + (node.amount || 1) <= BACKPACK_CAP;
+  }
+  // STAGE-2 MINOR-1: lý do từ chối thật — phân biệt "balo đã đầy" với
+  // "còn chỗ nhưng không đủ cho vật này" (vd 11/12 + vật 2 đơn vị).
+  refusalInfo(node) {
+    const total = this.totalUnits();
+    return {
+      full: total >= BACKPACK_CAP,
+      remaining: Math.max(0, BACKPACK_CAP - total),
+      need: node ? (node.amount || 1) : 0,
+    };
   }
   // Gỡ collider của nút khỏi mảng chung (nút đã nhặt thì không còn chặn đường).
   _removeCollider(n) {

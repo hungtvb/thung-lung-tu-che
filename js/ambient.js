@@ -104,6 +104,21 @@ export class AmbientManager {
       window.addEventListener('pointerdown', kick);
       window.addEventListener('keydown', kick);
     }
+    // STAGE-2 perf MINOR-4: tab ẩn thì TẠM DỪNG bed (cùng mẫu sự kiện
+    // với stage-1: player/vehicle xóa phím ở visibilitychange/pagehide).
+    // Ẩn → ctx.suspend (bed ngừng phát, không tốn CPU/audio); hiện lại
+    // → resume. Không đụng enabled/master gain nên tắt tiếng vẫn tắt.
+    if (!this._visBound) {
+      this._visBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (!this.ctx) return;
+        if (document.hidden) this.ctx.suspend().catch(() => {});
+        else this.ctx.resume().catch(() => {});
+      });
+      window.addEventListener('pagehide', () => {
+        if (this.ctx) this.ctx.suspend().catch(() => {});
+      });
+    }
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
     // De: lop rieng, gain theo nightness (0 ban ngay, len toi BED_GAIN dem).
     this._ensureLoop('crickets').then(() => {

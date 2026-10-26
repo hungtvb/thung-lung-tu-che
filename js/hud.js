@@ -116,6 +116,16 @@ export class HudVisibility {
     this.pillEl.classList.toggle('hidden', !pillOn);
   }
 
+  // STAGE-2 B1: reset trạng thái HUD về "đang hiện" — hideStartMenu()
+  // gọi qua ui.onHudReset mỗi khi vào game, để phím H/Tab bấm nhầm ở
+  // menu bắt đầu (trước khi có guard ở input.js) cũng không rò vào game.
+  resetManual() {
+    this.manualOff = false;
+    this._lastActivity = performance.now();
+    if (!this.visible) this._setState('fading-in');
+    else this._syncChrome();
+  }
+
   // Bat/tat thu cong (main.js goi khi nhan H/Tab)
   toggleManual() {
     this.manualOff = !this.manualOff;

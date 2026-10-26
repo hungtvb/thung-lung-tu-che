@@ -83,6 +83,15 @@ function makeSkyMaterial() {
           }
         }
         gl_FragColor = vec4(col, 1.0);
+        // STAGE-2 V-3: vòm trời trước đây gán thẳng gl_FragColor nên màu
+        // bỏ qua output transform của renderer (ACES + sRGB) trong khi
+        // mọi vật khác đều đi qua nó — trời ngày đọc tối hơn palette
+        // thiết kế (chân trời 0x8ec9e8, đỉnh 0x4a90d9). Hai include này
+        // là chunk chuẩn của three r160 (đã kiểm: prefix của
+        // ShaderMaterial vẫn định nghĩa toneMapping()/linearToOutputTexel
+        // và setProgram vẫn set toneMappingExposure cho mọi material).
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   });
 }

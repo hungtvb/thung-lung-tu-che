@@ -121,13 +121,16 @@ export class Objectives {
   }
 
   // Khu chưa khám phá gần nhất (đích mặc định sau khi xong xe mà cổng chưa mở).
-  nearestUndiscoveredTarget(discovered) {
+  // origin: khi đang lái, player.pos đóng băng ở điểm lên xe nên phải đo
+  // từ vị trí xe thật (STAGE-1 MAJOR-1), không thì đích nhảy sai khu.
+  nearestUndiscoveredTarget(discovered, origin) {
     if (!this.zones || !this.player) return null;
+    const o = origin || this.player.pos;
     let best = null, bestD = Infinity;
     for (const [id, d] of Object.entries(this.zones.districts)) {
       if (id === 'farm') continue; // farm là nhà, không tính khám phá
       if (discovered && discovered.has(d.name)) continue;
-      const dist = Math.hypot(this.player.pos.x - d.center[0], this.player.pos.z - d.center[1]);
+      const dist = Math.hypot(o.x - d.center[0], o.z - d.center[1]);
       if (dist < bestD) { bestD = dist; best = d; }
     }
     if (!best) return null;
@@ -145,6 +148,12 @@ export class Objectives {
         const t = this.questTarget(sel, true);
         if (t && sel.steps.some((s, i) => s.kind === 'drive' && !this.stepsDoneFor(sel.id).has(i))) return t;
       }
+      // STAGE-2 MINOR-2: cổng CHƯA MỞ mà vẫn chỉ về cổng là sai trạng
+      // thái thật — khi đang lái mà cổng đóng thì đích là khu chưa khám
+      // phá gần nhất (đo từ xe), như nhánh mặc định khi đi bộ.
+      if (this.gateOpen(discovered)) return { x: WORLD.gatePos.x, z: WORLD.gatePos.z, label: 'Cổng trại phía nam' };
+      const und = this.nearestUndiscoveredTarget(discovered, this.vehicle ? this.vehicle.pos : null);
+      if (und) return und;
       return { x: WORLD.gatePos.x, z: WORLD.gatePos.z, label: 'Cổng trại phía nam' };
     }
     const sel = this.selectedQuest;
@@ -174,9 +183,13 @@ export class Objectives {
       q.steps.forEach((s, i) => {
         if (done.has(i)) return;
         const d = Math.hypot(pos.x - s.x, pos.z - s.z);
-        if (s.kind === 'goto' && d <= s.radius) { done.add(i); changed = true; }
+        // STAGE-2 MINOR-5: 'goto' ghi "đi bộ tới điểm", 'fire' ghi "ngồi
+        // gần đống lửa" — cả hai đều phải đi bộ, lái xe ngang qua không
+        // tính (trước đây focus = vehicle.pos khi lái vẫn đóng tem).
+        // 'drive' giữ nguyên: bắt buộc đang lái (đã kiểm đúng).
+        if (s.kind === 'goto' && !driving && d <= s.radius) { done.add(i); changed = true; }
         else if (s.kind === 'drive' && driving && d <= s.radius) { done.add(i); changed = true; }
-        else if (s.kind === 'fire' && isNight && d <= s.radius) { done.add(i); changed = true; }
+        else if (s.kind === 'fire' && !driving && isNight && d <= s.radius) { done.add(i); changed = true; }
         if (changed && done.has(i) && this.onStepDone) this.onStepDone(q, s, done.size, q.steps.length);
       });
       if (this.isQuestDone(q)) {
@@ -233,7 +246,10 @@ export class Objectives {
         treasure: t ? t.name : '—',
         found: t ? !!(this.treasures && this.treasures.found.has(q.treasureKey)) : done,
         visited: true,
-        paintColor: node ? node.paint : null,
+        // STAGE-2 MINOR-6: renderJournal xử lý paintColor như SỐ hex
+        // (toString(16)) — trước đây truyền cả object {color, name} nên
+        // CSS thành `background:#[object Object]` và chấm trong suốt.
+        paintColor: (node && node.paint) ? node.paint.color : null,
         questId: q.id,
         questTitle: q.title,
         questState: done ? 'done' : (this.selectedQuestId === q.id ? 'active' : 'todo'),
@@ -279,9 +295,15 @@ export class Objectives {
         const s = q.steps.find((st, i) => st.kind === 'drive' && !this.stepsDoneFor(q.id).has(i));
         text = `Đang lái: đi qua ${s.label} - ${q.title}`;
         title = q.title;
-      } else {
+      } else if (this.gateOpen(discovered)) {
         text = 'Lái xe qua Cổng trại ở phía nam để đón hoàng hôn';
         title = 'Đón hoàng hôn';
+      } else {
+        // STAGE-2 MINOR-2 (phần chữ): cổng đóng thì mục tiêu khi lái
+        // phải nói rõ còn thiếu mấy khu, khớp với đích computeTarget.
+        const need = Math.max(0, GATE_MIN_DISTRICTS - this.countExploredExclFarm(discovered));
+        text = `Cổng chưa mở - khám phá thêm ${need} khu nữa rồi quay lại cổng`;
+        title = 'Mở cổng trại';
       }
       progress = stampsText;
     } else if (q && !this.isQuestDone(q)) {

@@ -29,6 +29,12 @@ export class Player {
     this.bobT = 0;
     this.viewMode = 'third'; // 'third' | 'first' — V3 Wave 1 mặc định thứ ba
     this.joy = { x: 0, y: 0, active: false };
+    // STAGE-2 m4: cờ chạm tường khi đi bộ (main đọc rồi reset, như
+    // vehicle.wallTouched) + throttle riêng để không kêu liên tục khi
+    // đang tỳ vào tường.
+    this.wallTouched = false;
+    this.wallFbT = 0;
+    this._wasHitWall = false; // STAGE-2 m4 tinh chỉnh: chỉ kêu khi VỪA chạm tường (cạnh lên), không kêu liên tục khi trượt dọc tường
     this.isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     this._bind();
     this._applyCam(0);
@@ -222,12 +228,19 @@ export class Player {
     };
     const hardStop = hardStepBlocked(this.colliders,
       this.pos.x + this.vx * dt, this.pos.z + this.vz * dt, this.pos.x, this.pos.z, R);
+    // STAGE-2 m4: ghi nhận "đang tỳ vào tường" — chỉ khi thực sự có
+    // input di chuyển (đứng yên tỳ tường không kêu), chỉ ở cạnh lên
+    // (vừa chạm) + debounce 0.8s — trượt dọc tường không kêu liên tục.
+    let hitWall = !!hardStop;
     if (!hardStop) {
       const nx = this.pos.x + this.vx * dt;
-      if (!blocked(nx, this.pos.z, this.pos.x, this.pos.z)) this.pos.x = nx;
+      if (!blocked(nx, this.pos.z, this.pos.x, this.pos.z)) this.pos.x = nx; else hitWall = true;
       const nz = this.pos.z + this.vz * dt;
-      if (!blocked(this.pos.x, nz, this.pos.x, this.pos.z)) this.pos.z = nz;
+      if (!blocked(this.pos.x, nz, this.pos.x, this.pos.z)) this.pos.z = nz; else hitWall = true;
     }
+    this.wallFbT -= dt;
+    if (hitWall && inputMoving && !this._wasHitWall && this.wallFbT <= 0) { this.wallFbT = 0.8; this.wallTouched = true; }
+    this._wasHitWall = hitWall;
     this.pos.x = THREE.MathUtils.clamp(this.pos.x, -WORLD.bound, WORLD.bound);
     this.pos.z = THREE.MathUtils.clamp(this.pos.z, -WORLD.bound, WORLD.bound);
     // Phase 2b: biển chặn hẳn — tâm người không qua 489.5 (thân 0.45 +

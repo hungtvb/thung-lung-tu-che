@@ -46,7 +46,9 @@ export class Sfx {
   }
 
   // Blip WebAudio du phong — chi cho hook khong co file duyet.
-  blip(freq = 660, dur = 0.12, type = 'sine', delay = 0) {
+  // peak: đỉnh gain (mặc định 0.16 như cũ; tiếng đi bộ chạm tường dùng
+  // peak thấp hơn để giữ chất chill, không thành còi báo động).
+  blip(freq = 660, dur = 0.12, type = 'sine', delay = 0, peak = 0.16) {
     if (!this.enabled) return;
     try {
       this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
@@ -54,7 +56,7 @@ export class Sfx {
       const o = this.ctx.createOscillator(), g = this.ctx.createGain();
       o.type = type; o.frequency.setValueAtTime(freq, t0);
       g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(0.16, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(peak, t0 + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       o.connect(g).connect(this.ctx.destination);
       o.start(t0); o.stop(t0 + dur + 0.05);
@@ -82,6 +84,9 @@ export class Sfx {
   // PHYSICS: tieng "cup" nhe khi cham tuong (blip tram, ngan — khong co
   // file duyet rieng, theo dung tien le hook khong file o sfx.js).
   thud() { this.blip(120, 0.12, 'sine'); }
+  // STAGE-2 m4: tiếng chạm tường khi ĐI BỘ — trầm hơn + nhỏ hơn thud
+  // của xe (90Hz, 0.09s, peak 0.08), chỉ là gợi ý nhẹ, không báo động.
+  softThud() { this.blip(90, 0.09, 'sine', 0, 0.08); }
   lantern() { this.blip(980, 0.2, 'sine'); this.blip(1470, 0.3, 'sine', 0.12); }
   viewpoint() { this.blip(587, 0.2, 'sine'); this.blip(880, 0.3, 'sine', 0.15); }
   cricket() { this.blip(4200, 0.05, 'sine'); }

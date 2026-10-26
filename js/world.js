@@ -49,24 +49,51 @@ function countTris(root) {
 
 export async function loadMaster(loader, slug) {
   if (cache.has(slug)) return cache.get(slug);
-  try {
-    const gltf = await loader.loadAsync(`./models/${slug}.glb`);
-    const scene = gltf.scene;
-    scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    const box = new THREE.Box3().setFromObject(scene);
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
-    const tris = countTris(scene);
-    if (tris > 30000) console.warn(`[model] ${slug}: model nặng ${tris} tris — chỉ đặt ít instance.`);
-    else console.log(`[model] ${slug}: gốc ${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)}m, ${tris} tris`);
-    const entry = { scene, size, center, minY: box.min.y, tris };
-    cache.set(slug, entry);
-    return entry;
-  } catch (e) {
-    console.warn(`[model] Không nạp được "${slug}.glb" — bỏ qua model này.`, e?.message || e);
-    cache.set(slug, null);
-    return null;
+  // STAGE-2 perf MINOR-3: model hỏng trước đây bị cache null VĨNH VIỄN
+  // (mạng chập chờn 1 lần là mất model cả phiên, không báo gì). Nay:
+  // thử lại 1 lần sau 250ms, và nếu vẫn hỏng thì KHÔNG cache null —
+  // lần vào khu sau sẽ thử lại (HTTP cache lo phần tải, không spam).
+  // 235 lỗi quan sát ở v9 là artefact starvation của sandbox (logic-run
+  // sạch: 0 lỗi), nhưng khoảng trống "hỏng là mất cả phiên" là thật.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const gltf = await loader.loadAsync(`./models/${slug}.glb`);
+      const scene = gltf.scene;
+      scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      const box = new THREE.Box3().setFromObject(scene);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const tris = countTris(scene);
+      if (tris > 30000) console.warn(`[model] ${slug}: model nặng ${tris} tris — chỉ đặt ít instance.`);
+      else console.log(`[model] ${slug}: gốc ${size.x.toFixed(2)}×${size.y.toFixed(2)}×${size.z.toFixed(2)}m, ${tris} tris`);
+      const entry = { scene, size, center, minY: box.min.y, tris };
+      cache.set(slug, entry);
+      return entry;
+    } catch (e) {
+      if (attempt === 0) { await new Promise((r) => setTimeout(r, 250)); continue; }
+      console.warn(`[model] Không nạp được "${slug}.glb" sau 2 lần thử — bỏ qua model này (lần vào khu sau sẽ thử lại).`, e?.message || e);
+      return null;
+    }
   }
+  return null;
+}
+
+// STAGE-2 perf MINOR-3 (tiếp): nạp model theo đợt, tối đa 12 fetch song
+// song — cơn flood ~600 fetch cùng lúc ở boot là một phần nguyên nhân
+// starvation ở v9. Dùng cho farm (slugsNeeded), từng khu (loadDistrict)
+// và preload node/treasure ở main.js. `into` là object đích (state.masters
+// hoặc masters cục bộ của main) — gán từng slug khi nạp xong.
+export async function loadMasters(loader, slugs, into) {
+  const CONCURRENCY = 12;
+  const list = [...slugs];
+  let next = 0;
+  const workers = Array.from({ length: Math.min(CONCURRENCY, list.length) }, async () => {
+    while (next < list.length) {
+      const slug = list[next++];
+      into[slug] = await loadMaster(loader, slug);
+    }
+  });
+  await Promise.all(workers);
 }
 
 export function place(master, cfg) {
@@ -723,8 +750,14 @@ export function colliderHard(it) { return BLOCKED_DOOR_SLUGS.has(it.slug || '');
 // OBB cho nhà khu từ GLB master: place() scale footprint = size / max(x, z)
 // (hoặc size / y cho mode height) rồi xoay rotY — hộp này chính là footprint
 // mesh, không phải vòng tròn size*0.38 nuốt góc. Trả null nếu không phải nhà.
+// STAGE-2 24b: mở rộng cho đúng 1 slug 'dun-room-wall' — ĐÃ CHỨNG MINH
+// xuyên mesh thật: tường dài 4.0m raw, scale size 3 → nửa dài 1.5m, trong
+// khi collider tròn 0.9 chỉ dừng người ở 1.35m từ tâm → đi dọc trục tường
+// là đứng lọt vào đầu tường (mesh dày 0.5m, nửa dày 0.25m). OBB dừng
+// đúng mặt mesh + 0.45m. Các decor tường khác (manacles/torch) nhỏ hơn
+// vòng 0.9 nên không đụng tới.
 export function colliderRectFor(it, master) {
-  if (!master || !HOUSE_RE.test(it.slug || '')) return null;
+  if (!master || (!HOUSE_RE.test(it.slug || '') && it.slug !== 'dun-room-wall')) return null;
   const denom = it.mode === 'height' ? master.size.y : Math.max(master.size.x, master.size.z);
   if (!denom) return null;
   const s = it.size / denom;
@@ -844,10 +877,14 @@ function buildTerrainBands(scene) {
   // Tuyết: biên nam ~-450 lượn, biên bắc xa -650 thẳng (ngoài tầm nhìn).
   scene.add(wavyStrip(-650, 650, 5,
     (x) => -650, (x) => -450 + edgeWave(x, 2.9), -0.04, snowMat));
-  const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false });
+  // STAGE-2 V-4: bọt sóng cũ mờ khó đọc ở tầm mắt (opacity 0.4, rộng
+  // 3m, chỉ cao hơn mặt biển 2mm). Tăng độ đọc mà không đụng renderer:
+  // opacity 0.7, rộng 5m, cao hơn mặt biển 6mm (vẫn dưới ngưỡng gây
+  // z-fight ở tầm nhìn thường sau khi V-5 nâng near lên 0.5).
+  const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false });
   // Bọt sóng: dải hẹp ôm mép nam của cát (mép nước), lượn cùng sóng cát.
   scene.add(wavyStrip(-650, 650, 5,
-    (x) => 490 + edgeWave(x, 4.7) - 2, (x) => 490 + edgeWave(x, 4.7) + 1, -0.028, foamMat));
+    (x) => 490 + edgeWave(x, 4.7) - 3, (x) => 490 + edgeWave(x, 4.7) + 2, -0.024, foamMat));
 }
 
 // ================= TRANG ĐIỂM MẶT ĐẤT (beauty pass) =================
@@ -895,7 +932,24 @@ function buildGroundDressing(farm) {
   const waterMat = new THREE.MeshStandardMaterial({
     color: 0x2e6da8, roughness: 0.12, metalness: 0.05, transparent: true, opacity: 0.94,
   });
-  flat(10.8, 10.8, 68, 45, 0.30, waterMat);
+  // STAGE-2 V-6 (phần hồ): mặt nước cũ là hình vuông 10.8×10.8 nên nhìn
+  // từ trên cao đọc thành "hình chữ nhật xanh cạnh thẳng". Đổi sang
+  // hình chữ nhật bo góc (r=2.5m, cùng kích thước/y/chất liệu) — vẫn
+  // nằm trong lòng bồn, chỉ mất 4 góc nhọn.
+  {
+    const hw = 5.4, hh = 5.4, cr = 2.5;
+    const sh = new THREE.Shape();
+    sh.moveTo(-hw + cr, -hh);
+    sh.lineTo(hw - cr, -hh); sh.absarc(hw - cr, -hh + cr, cr, -Math.PI / 2, 0, false);
+    sh.lineTo(hw, hh - cr); sh.absarc(hw - cr, hh - cr, cr, 0, Math.PI / 2, false);
+    sh.lineTo(-hw + cr, hh); sh.absarc(-hw + cr, hh - cr, cr, Math.PI / 2, Math.PI, false);
+    sh.lineTo(-hw, -hh + cr); sh.absarc(-hw + cr, -hh + cr, cr, Math.PI, Math.PI * 1.5, false);
+    const pond = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), waterMat);
+    pond.rotation.x = -Math.PI / 2;
+    pond.position.set(68, 0.30, 45);
+    pond.receiveShadow = true;
+    farm.add(pond);
+  }
 }
 
 export async function buildWorld(scene, loader) {
@@ -939,6 +993,32 @@ export async function buildWorld(scene, loader) {
       p.position.set(d.center[0], -0.05, d.center[1]);
       p.receiveShadow = true;
       scene.add(p);
+      // STAGE-2 V-6: mép đĩa khu đọc thành vòng cung tone-step khi nhìn
+      // từ trên cao (màu đĩa ≠ màu nền 0x61924a, cắt cứng ở bán kính r).
+      // Vòng feather mờ dần: vành 15% ngoài cùng chuyển màu đĩa → màu
+      // nền bằng vertex colors (không trong suốt nên không xáo trộn thứ
+      // tự vẽ với blob/đường; đặt cao hơn đĩa 1mm, đủ xa để không
+      // z-fight sau khi V-5 nâng near). Nhìn từ tầm mắt không đổi gì
+      // (vành nằm sát đất, màu gần màu đĩa ở phía trong).
+      {
+        const R = d.radius, inner = R * 0.85;
+        const ringGeo = new THREE.RingGeometry(inner, R, 56);
+        const cDisc = new THREE.Color(d.ground), cBase = new THREE.Color(0x61924a);
+        const pos = ringGeo.attributes.position, cols = new Float32Array(pos.count * 3);
+        const tmp = new THREE.Color();
+        for (let i = 0; i < pos.count; i++) {
+          const r = Math.hypot(pos.getX(i), pos.getY(i));
+          const t = THREE.MathUtils.clamp((r - inner) / (R - inner), 0, 1);
+          tmp.lerpColors(cDisc, cBase, t);
+          cols[i * 3] = tmp.r; cols[i * 3 + 1] = tmp.g; cols[i * 3 + 2] = tmp.b;
+        }
+        ringGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        const ring = new THREE.Mesh(ringGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(d.center[0], -0.049, d.center[1]);
+        ring.receiveShadow = true;
+        scene.add(ring);
+      }
       state.districts[id] = { meta: d, items: d.items.filter((i) => !i.core), group: null, status: 'idle' };
     }
   }
@@ -969,7 +1049,7 @@ export async function buildWorld(scene, loader) {
     'doric-column', // cổng finale phase 2a (chỉ cột — xem ghi chú dưới)
   ]);
   const masters = {};
-  await Promise.all([...slugsNeeded].map(async (slug) => { masters[slug] = await loadMaster(loader, slug); }));
+  await loadMasters(loader, slugsNeeded, masters); // STAGE-2 perf MINOR-3: đợt 12, không flood
   state.masters = masters;
   for (const s of slugsNeeded) state.pinnedSlugs.add(s);
   state.pinnedSlugs.add('arctic-snow-drift'); // decor ven bờ, nạp riêng sau
@@ -1032,6 +1112,35 @@ export async function buildWorld(scene, loader) {
       if (g) gateBarrier.add(g);
       gateBarrierColliders.push({ x: gx, z: gz, r: 0.8 });
     }
+    // STAGE-2 m3: rào cũ chỉ dài ~9m nên đi bộ vòng qua đầu rào dọc
+    // bãi biển là tới biển (x=-5/+5 đi thẳng tới z=489.5). Thêm 2 cánh
+    // rào nối dài từ 2 đầu rào ra hai bên, tới sát mép nước phía tây
+    // và ngang đường ven biển phía đông — đi vòng qua đầu rào cũ thì
+    // gặp cánh rào. Cánh dùng chung mảng collider + group với rào nên
+    // setOpen() mở cổng là gỡ cả cánh (không khóa đường khi cổng mở).
+    // KHÔNG chặn đường bãi biển hợp lệ: cánh tây dừng ở x=-14 và cánh
+    // đông dừng ở x=+14 — đi bộ tới biển ở |x|>14 vẫn thông, đi dọc
+    // bãi ở z≤480 (phía bắc cánh đông) vẫn thông, chỉ hành lang qua
+    // cổng (vốn là đường finale) là bịt khi cổng đóng.
+    const wing = (fx, fz, tx, tz) => {
+      const len = Math.hypot(tx - fx, tz - fz);
+      const th = Math.atan2(-(tz - fz), tx - fx);
+      const pts = [];
+      // Bắt đầu ngay tại cột (d=0) — bắt đầu ở 2.25m sẽ để khe hở
+      // 2.54–2.59m giữa cọc rào cuối và cọc cánh đầu, vừa đủ lọt
+      // người (ngưỡng lọt là 2×1.25m). Bước 2.25m < 2.5m nên dọc cánh
+      // không có khe nào lọt được; thêm cọc đầu mút để bịt đầu cánh.
+      for (let d = 0; d < len; d += 2.25) pts.push(d);
+      if (len - pts[pts.length - 1] > 0.01) pts.push(len);
+      for (const d of pts) {
+        const gx = fx + (tx - fx) * (d / len), gz = fz + (tz - fz) * (d / len);
+        const g = place(masters['picket-fence'], { slug: 'picket-fence', x: gx, z: gz, rotY: th, size: 1.18, mode: 'height' });
+        if (g) gateBarrier.add(g);
+        gateBarrierColliders.push({ x: gx, z: gz, r: 0.8 });
+      }
+    };
+    wing(ax, az, -14, 487.6); // cánh tây: từ cột A ra mép nước
+    wing(bx, bz, 14, 482.4); // cánh đông: từ cột B ngang đường ven biển
   }
   gapGroup.add(gateBarrier);
   // Cong mac dinh DONG (ra visible) nen collider co mat ngay tu dau; tick
@@ -1201,10 +1310,14 @@ export async function buildWorld(scene, loader) {
   }));
   scene.add(state.emberPoints);
 
-  // BEAUTY B7.1 (tùy chọn): đom đóm đêm — 100 điểm, 1 draw call, chỉ
-  // farm/forest, chỉ khi nightness > 0,3. Bay lượn nhẹ quanh vị trí cố
-  // định (cập nhật trong state.update). Không gameplay, không collider.
-  const FIREFLY_N = 100;
+  // BEAUTY B7.1 (tùy chọn): đom đóm đêm — 1 draw call, chỉ farm/forest,
+  // chỉ khi nightness > 0,3. Bay lượn nhẹ quanh vị trí cố định (cập nhật
+  // trong state.update). Không gameplay, không collider.
+  // STAGE-2 V-8: 100 điểm trên 2×π×80²m² ≈ 1 điểm/400m² nên ảnh tĩnh
+  // chỉ thấy vài chấm mờ. Tăng lên 180 điểm (1/223m²) + điểm to hơn
+  // (0.35→0.5) + opacity trần 1.0 — vẫn khiêm tốn, không thành bão sáng.
+  // Cảm giác chuyển động vẫn là phán xét trên máy Tony, không làm quá.
+  const FIREFLY_N = 180;
   const fireflyBase = new Float32Array(FIREFLY_N * 3);
   const fireflyPhase = new Float32Array(FIREFLY_N);
   {
@@ -1223,7 +1336,7 @@ export async function buildWorld(scene, loader) {
   const fireflyGeo = new THREE.BufferGeometry();
   fireflyGeo.setAttribute('position', new THREE.BufferAttribute(fireflyBase.slice(), 3));
   state.fireflyPoints = new THREE.Points(fireflyGeo, new THREE.PointsMaterial({
-    color: 0xd8ff9a, size: 0.35, transparent: true, opacity: 0,
+    color: 0xd8ff9a, size: 0.5, transparent: true, opacity: 0,
     blending: THREE.AdditiveBlending, depthWrite: false,
   }));
   state.fireflyPoints.visible = false;
@@ -1246,6 +1359,20 @@ export async function buildWorld(scene, loader) {
       g.fillStyle = grad;
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
     }
+    // STAGE-2 V-7: shading mặt dưới cho sprite mây — phủ gradient xám
+    // xanh ở nửa dưới texture, CHỈ trên pixel đã vẽ (source-atop) để
+    // không tạo viền chữ nhật mới. Nhìn từ dưới lên, mây có mặt sáng
+    // trên / mặt tối dưới thay vì một mảng trắng phẳng.
+    {
+      const grad = g.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, 'rgba(110,130,170,0)');
+      grad.addColorStop(0.55, 'rgba(110,130,170,0)');
+      grad.addColorStop(1, 'rgba(110,130,170,0.35)');
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 256, 256);
+      g.globalCompositeOperation = 'source-over';
+    }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
@@ -1260,7 +1387,9 @@ export async function buildWorld(scene, loader) {
       sp.scale.set(60 + rnd() * 90, 20 + rnd() * 25, 1);
       sp.position.set(-600 + rnd() * 1200, 120 + rnd() * 60, -600 + rnd() * 1200);
       scene.add(sp);
-      clouds.push({ sp, vx: 1 + rnd() * 1 });
+      // STAGE-2 V-7: mỗi sprite lệch sáng riêng (0.92–1.00) để 10 đám
+      // mây không đọc thành 10 bản sao cùng một màu.
+      clouds.push({ sp, vx: 1 + rnd() * 1, shade: 0.92 + rnd() * 0.08 });
     }
   }
   state.clouds = clouds;
@@ -1331,7 +1460,7 @@ export async function buildWorld(scene, loader) {
       const slugs = [...new Set(D.items.flatMap((i) => [i.slug, MODEL_REMAP[i.slug]].filter(Boolean)))];
       D.slugs = slugs; // STAGE-1 MAJOR-3: để unload biết khu này dùng slug nào
       D.cloudMats = []; // STAGE-1 V-1: vật liệu mây GLB của khu (dim theo đêm)
-      await Promise.all(slugs.map(async (s) => { state.masters[s] = await loadMaster(loader, s); }));
+      await loadMasters(loader, slugs, state.masters); // STAGE-2 perf MINOR-3: đợt 12
       for (const it of D.items) {
         // BEAUTY PASS — bầu trời là việc của gradient + fog toàn cảnh, KHÔNG
         // phải của model: mọi vật layer 'sky' mà không phải cụm mây thật
@@ -1375,6 +1504,11 @@ export async function buildWorld(scene, loader) {
             g.traverse((o) => {
               if (o.isMesh) {
                 o.material = new THREE.MeshBasicMaterial({ color: 0xf2f5f6, vertexColors: !!o.geometry.attributes.color });
+                // STAGE-2 V-7: mỗi cụm mây lệch sáng riêng một chút
+                // (0.90–1.00, theo thứ tự tạo) để mây không đọc thành
+                // một màu phẳng duy nhất; state.update nhân thêm hệ số
+                // này (và hệ số đêm riêng cho khu ngoài farm, xem V-1).
+                o.material.userData.shade = 0.90 + (D.cloudMats.length % 5) * 0.025;
                 D.cloudMats.push(o.material); // STAGE-1 V-1: dim theo đêm ở state.update
               }
             });
@@ -1477,6 +1611,7 @@ export async function buildWorld(scene, loader) {
   const _cloudWhite = new THREE.Color(0xffffff);
   const _cloudDusk = new THREE.Color(0xffc890);
   const _cloudCol = new THREE.Color();
+  const _cloudCol2 = new THREE.Color();
   state.update = (dt, t, sunset, nightness, focus) => {
     // VISUAL V5: mây trôi + đổi màu/độ mờ theo ngày/hoàng hôn/đêm.
     const duskF = sunset * (1 - (nightness || 0));
@@ -1485,16 +1620,27 @@ export async function buildWorld(scene, loader) {
       c.sp.position.x += c.vx * dt;
       if (c.sp.position.x > 650) c.sp.position.x = -650;
       c.sp.material.opacity = 0.85 * (1 - 0.55 * (nightness || 0));
-      c.sp.material.color.copy(_cloudCol);
+      // STAGE-2 V-7: sprite lệch sáng riêng (xem lúc tạo clouds).
+      c.sp.material.color.copy(_cloudCol).multiplyScalar(c.shade || 1);
     }
     // STAGE-1 V-1: cụm mây GLB trước đây dùng MeshBasicMaterial trắng cố
     // định nên đêm vẫn sáng trưng. Nay đổi màu theo đúng công thức sprite
     // (trắng -> hoàng hôn -> tối dần theo nightness). Chỉ dim màu, không
     // đổi opacity (mây GLB đang opaque; đổi transparent sẽ xáo trộn thứ
     // tự vẽ với địa hình bên dưới).
-    for (const D of Object.values(state.districts)) {
+    // STAGE-2 V-1 tuning: sprite đêm đọc ~0.21 hiệu dụng (opacity 0.38 ×
+    // màu 0.55) trong khi GLB opaque đọc trọn 0.55 — vẫn nhạt hơn hẳn.
+    // Thêm hệ số đêm riêng cho GLB (×(1 − 0.5·nightness) → đêm còn ~0.28,
+    // gần sprite hơn) NHƯNG trừ khu farm: kết quả farm stage-1
+    // (bright-frac 0.0332) đã đạt nên giữ nguyên, chỉ chỉnh các khu còn
+    // lại (city là nơi bị chê nhạt). Cộng thêm shade riêng từng cụm (V-7).
+    for (const [id, D] of Object.entries(state.districts)) {
       if (D.status !== 'loaded' || !D.cloudMats) continue;
-      for (const m of D.cloudMats) m.color.copy(_cloudCol);
+      const nightExtra = id === 'farm' ? 1 : (1 - 0.5 * (nightness || 0));
+      for (const m of D.cloudMats) {
+        _cloudCol2.copy(_cloudCol).multiplyScalar((m.userData.shade || 1) * nightExtra);
+        m.color.copy(_cloudCol2);
+      }
     }
     const glow = Math.max(sunset, nightness || 0);
     // streaming theo vị trí người chơi/xe
@@ -1550,7 +1696,7 @@ export async function buildWorld(scene, loader) {
       const n = nightness || 0;
       const on = n > 0.3 ? Math.min(1, (n - 0.3) / 0.7) : 0;
       state.fireflyPoints.visible = on > 0;
-      state.fireflyPoints.material.opacity = on * 0.9;
+      state.fireflyPoints.material.opacity = on * 1.0; // STAGE-2 V-8: trần 0.9 → 1.0
       if (on > 0) {
         const arr = state.fireflyPoints.geometry.attributes.position.array;
         for (let i = 0; i < FIREFLY_N; i++) {

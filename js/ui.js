@@ -36,7 +36,14 @@ export class UI {
     }
     this.renderPaints([], PAINTS[0].color);
     $('build-btn').addEventListener('click', () => { if (this.onBuild) this.onBuild(); });
-    $('btn-interact').addEventListener('touchstart', (e) => { e.preventDefault(); if (this.onInteract) this.onInteract(); }, { passive: false });
+    // STAGE-2 B3: nút E trước đây chỉ có touchstart nên bấm chuột trên
+    // laptop cảm ứng không ăn. Thêm click, chống kích đúp: thiết bị cảm
+    // ứng vừa touchstart vừa phát click giả thì click trong 600ms sau
+    // touchstart bị bỏ qua (1 lần chạm = 1 lần tương tác).
+    const btnE = $('btn-interact');
+    let lastTouchE = 0;
+    btnE.addEventListener('touchstart', (e) => { e.preventDefault(); lastTouchE = Date.now(); if (this.onInteract) this.onInteract(); }, { passive: false });
+    btnE.addEventListener('click', () => { if (Date.now() - lastTouchE < 600) return; if (this.onInteract) this.onInteract(); });
     // Menu / pause / help — moi nut menu phat tieng click UI + rung nhe
     // (audit W10; chi khi co callback onUiClick do main gan).
     const bind = (id, fn) => { const el = $(id); if (el) el.addEventListener('click', () => {
@@ -292,6 +299,10 @@ export class UI {
     $('start-menu').classList.add('hidden');
     const hud = $('hud');
     if (hud) hud.classList.remove('hidden');
+    // STAGE-2 B1: vào game là HUD về trạng thái hiện — main gán
+    // onHudReset = hud.resetManual (xem main.js). Kể cả khi guard ở
+    // input.js đã chặn H/Tab trước start, đây vẫn là lưới an toàn thứ 2.
+    if (this.onHudReset) this.onHudReset();
   }
   showPause(on) { $('pause-menu').classList.toggle('hidden', !on); }
   showHelp(on) { $('help-overlay').classList.toggle('hidden', !on); }
