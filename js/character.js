@@ -1,12 +1,13 @@
-// character.js — Nhân vật chính v8: Lữ khách Thung Lũng, nặn tay bằng
-// Blender theo brief + concept-01.png (Tony duyệt tạo hình 22:29 25/10,
-// lệnh "vẽ tới khi ra giống concept thì thôi").
-// File models/lu-khach-thung-lung.glb (1 mesh, 19 xương, 6 clip NATIVE:
-// Idle/Walk/Run/PickUp/Walk_Carry/SitDown — không map tạm như Rifleman nữa).
+// character.js — Nhân vật chính v10: Lữ khách Thung Lũng v2, làm lại từ đầu
+// bằng CharMorph base Vitruvian CC0 + stylize anime (Tony phán v1 "chỉ 30%,
+// khối ghép", lệnh research rồi làm lại 06:15 26/10; v2 MATCH sau vòng sửa).
+// File models/lu-khach-thung-lung-v2.glb (47 mesh, 188 xương DEF, 6 clip NATIVE:
+// Idle/Walk/Run/PickUp/Walk_Carry/SitDown — tên khớp đúng CLIP_MAP, không map tạm).
 // Scale QUA GROUP CHA (khong scale armature: scale cua armature bi
 // animation key reset). Chieu cao chuan hoa ve 1.7m bang Box3 tu the bind
-// (model đã đúng 1.7m thật nên hệ số ~1.0, thay cho ~12.4 của Rifleman).
+// (model đã đúng 1.7m thật nên hệ số ~1.0, như v1).
 // Clip native, SitDown kiêm tư thế ngồi lái (brief cho phép).
+// v1 (lu-khach-thung-lung.glb) và rifleman.glb giữ lại trong repo làm fallback.
 import * as THREE from 'three';
 
 const TARGET_HEIGHT = 1.7;
@@ -59,7 +60,7 @@ export class Character {
 
   async load() {
     try {
-      const gltf = await this.loader.loadAsync('./models/lu-khach-thung-lung.glb');
+      const gltf = await this.loader.loadAsync('./models/lu-khach-thung-lung-v2.glb');
       const model = gltf.scene;
       // Chuẩn hoá chiều cao về 1,7m theo Box3 tư thế bind.
       model.updateMatrixWorld(true);
@@ -85,7 +86,7 @@ export class Character {
       this._play('Idle', true);
     } catch (e) {
       this.loadError = e;
-      console.warn('[character] Không nạp được lu-khach-thung-lung.glb — chơi tiếp góc thứ nhất.', e?.message || e);
+      console.warn('[character] Không nạp được lu-khach-thung-lung-v2.glb — chơi tiếp góc thứ nhất.', e?.message || e);
     }
   }
 
