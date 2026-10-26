@@ -952,6 +952,229 @@ function buildGroundDressing(farm) {
   }
 }
 
+// ================= BEAUTY V13 — nối dây 13 gói làm đẹp theo khu ============
+// Nguyên tắc: props đi qua zones.json (D.items) để load/unload/dispose y hệt
+// item sẵn có; cỏ/cụm vegetation đi qua InstancedMesh (scatterGroup) để
+// không phình draw call; hide là filter lúc dựng district (zones.json giữ
+// nguyên item gốc, đảo ngược được bằng cách xóa entry khỏi bảng dưới).
+// Farm là ngoại lệ: lõi farm làm tay trong buildWorld nên pack farm nối
+// bằng FARM_BEAUTY_V13 + scatterInstanced cục bộ (xem trong buildWorld).
+// KHÔNG bundle lén: (1) 2 ván boardwalk sẵn có mang collider 2.8m — giữ
+// nguyên; (2) mound trắng arctic là base-game — giữ nguyên; (3) dải đất
+// tối ngoài mép disc ruins — out of scope; (4) resize đèn/ghế sẵn có của
+// grocery — giữ nguyên, chỉ flag trong wiring notes.
+// Các lệch spec đã chứng minh từ code (xem BEAUTY-V13-WIRING-NOTES.md):
+//  - colliderFor('palm') = 0.7 qua TREE_RE (không phải 0 như boardwalk
+//    REPORT viết) nên 6 thân cọ boardwalk đã có collider từ vòng items —
+//    chỉ append thêm tháp (xem DISTRICT_EXTRA_COLLIDERS).
+//  - colliderFor('fire-hydrant' size 13) = 0.7 qua 'fir'⊂TREE_RE (không
+//    phải 4.55 như city REPORT viết) — không đụng tới, avenue đã tránh
+//    rộng hơn mức cần.
+//  - 'moss'/'sand' trong NO_COLLIDE_SUBSTR làm mossy-boulder và
+//    sandstone-boulder về 0 qua colliderFor; pack ghi 0.8 nên item
+//    `collider` dưới đây đóng vai trò SÀN (max), không phải giảm.
+const BEAUTY_V13_HIDE = {
+  // slug + tọa độ số (so khớp với tolerance 0.01, không so chuỗi).
+  city: [{ slug: 'bedroom-pendant-light', x: 494.46, z: -15.54 }],
+  forest: [
+    { slug: 'iceberg', x: -463.6, z: -120.1 },
+    { slug: 'pressure-ridge-ice', x: -352.1, z: -195.6 },
+    { slug: 'coconut-palm', x: -500, z: -246.6 },
+    { slug: 'date-palm', x: -490.8, z: -264.1 },
+    { slug: 'royal-palm', x: -498.6, z: -164.2 },
+    { slug: 'mangrove-cluster', x: -372.4, z: -197.7 },
+  ],
+  // Khớp cả 3: index zones.json #50/#51 + slug + tọa độ (pack ghi đủ cả 3).
+  boardwalk: [
+    { slug: 'toilet', x: 248, z: 482 },
+    { slug: 'tv-flatscreen', x: 254, z: 482 },
+  ],
+};
+// Collider bổ sung sau vòng items (mọi entry khác đã có từ colliderFor).
+// Boardwalk: chỉ tháp — 6 thân cọ đã 0.7 từ vòng items (TREE_RE 'palm').
+const DISTRICT_EXTRA_COLLIDERS = {
+  boardwalk: [{ x: 268, z: 472, r: 1.2 }],
+};
+// Scatter theo khu: mỗi spec = 1 InstancedMesh (1 draw call / sub-mesh),
+// collider 0, sống/chết cùng D.group. `count` là số instance đích;
+// `seed` cố định để unload/reload cho cùng vị trí (không nhảy hình).
+// shape: 'disc' (cx/cz/r), 'ring' (cx/cz/rMin/rMax), 'rect' (xMin/xMax/
+// zMin/zMax), 'list' (placements verbatim của pack).
+// mode/size: đúng pack (grass-tuft farm-style = height 0.35–0.9; dune
+// tuft = height 0.5–0.8 theo boardwalk spec; railway bush = footprint).
+const DISTRICT_SCATTER = {
+  village: [{
+    slug: 'grass-tuft', mode: 'footprint', shape: 'list', list: [
+      { x: -182.7, z: 427.0, rotY: 5.0, size: 1.0 },
+      { x: -181.4, z: 429.0, rotY: 4.72, size: 1.0 },
+      { x: -186.0, z: 424.7, rotY: 0.93, size: 1.0 },
+      { x: -188.4, z: 427.5, rotY: 2.02, size: 1.0 },
+      { x: -188.7, z: 430.7, rotY: 3.67, size: 1.0 },
+      { x: -185.7, z: 430.4, rotY: 4.5, size: 1.0 },
+      { x: -189.9, z: 432.5, rotY: 5.77, size: 1.0 },
+      { x: -183.6, z: 424.6, rotY: 3.0, size: 1.0 },
+      { x: -183.9, z: 430.4, rotY: 2.31, size: 1.0 },
+      { x: -192.0, z: 418.5, rotY: 2.12, size: 1.0 },
+      { x: -181.9, z: 428.3, rotY: 5.87, size: 1.0 },
+      { x: -181.9, z: 422.8, rotY: 0.96, size: 1.0 },
+      { x: -184.9, z: 420.5, rotY: 1.28, size: 1.0 },
+      { x: -185.7, z: 426.5, rotY: 0.98, size: 1.0 },
+      { x: -62.6, z: 398.4, rotY: 3.73, size: 1.0 },
+      { x: -56.3, z: 399.5, rotY: 6.28, size: 1.0 },
+      { x: -62.9, z: 400.3, rotY: 1.85, size: 1.0 },
+      { x: -55.3, z: 397.4, rotY: 4.51, size: 1.0 },
+      { x: -63.3, z: 392.0, rotY: 4.06, size: 1.0 },
+      { x: -59.3, z: 402.1, rotY: 0.51, size: 1.0 },
+      { x: -58.5, z: 399.5, rotY: 0.5, size: 1.0 },
+      { x: -61.1, z: 403.9, rotY: 0.06, size: 1.0 },
+      { x: -57.5, z: 393.1, rotY: 3.3, size: 1.0 },
+      { x: -61.0, z: 399.3, rotY: 0.51, size: 1.0 },
+      { x: -140.9, z: 360.6, rotY: 3.47, size: 1.0 },
+      { x: -135.6, z: 347.8, rotY: 4.98, size: 1.0 },
+      { x: -146.2, z: 351.9, rotY: 3.08, size: 1.0 },
+      { x: -133.7, z: 345.9, rotY: 2.74, size: 1.0 },
+      { x: -132.2, z: 350.7, rotY: 1.09, size: 1.0 },
+      { x: -133.5, z: 351.6, rotY: 4.33, size: 1.0 },
+      { x: -144.5, z: 358.0, rotY: 2.4, size: 1.0 },
+      { x: -138.5, z: 359.2, rotY: 5.57, size: 1.0 },
+    ],
+  }],
+  wasteland: [
+    // size 5 × scale ngẫu nhiên 0.8–1.3 (REPORT §5.2) → 4.0–6.5m, mode height.
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: -405, cz: -35, r: 10, count: 6, sizeMin: 4.0, sizeMax: 6.5, seed: 1101 },
+    { slug: 'desert-scrub', mode: 'height', shape: 'disc', cx: -470, cz: -55, r: 9, count: 6, sizeMin: 4.0, sizeMax: 6.5, seed: 1102 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: -385, cz: 80, r: 9, count: 6, sizeMin: 4.0, sizeMax: 6.5, seed: 1103 },
+    { slug: 'desert-scrub', mode: 'height', shape: 'disc', cx: -510, cz: -45, r: 9, count: 6, sizeMin: 4.0, sizeMax: 6.5, seed: 1104 },
+  ],
+  paris: [
+    { slug: 'grass-tuft', mode: 'height', shape: 'ring', cx: 410, cz: -140, rMin: 12, rMax: 16, count: 120, sizeMin: 0.35, sizeMax: 0.9, seed: 1201 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'rect', xMin: 430, xMax: 438, zMin: -165, zMax: -95, count: 80, sizeMin: 0.35, sizeMax: 0.9, seed: 1202 },
+  ],
+  forest: [
+    // minRoadDist 6: lọc bằng distToRoad() (REPORT §4.3) — đường vòng chạy
+    // sát cụm G2 nên tuft không lọc sẽ nằm lên dải đường 9.5m.
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -490, cz: -245, r: 12, count: 60, sizeMin: 0.35, sizeMax: 0.9, seed: 1301, minRoadDist: 6 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -400, cz: -278, r: 10, count: 50, sizeMin: 0.35, sizeMax: 0.9, seed: 1302, minRoadDist: 6 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -428, cz: -186, r: 10, count: 40, sizeMin: 0.35, sizeMax: 0.9, seed: 1303, minRoadDist: 6 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -384, cz: -142, r: 7, count: 30, sizeMin: 0.35, sizeMax: 0.9, seed: 1304, minRoadDist: 6 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -350, cz: -155, r: 10, count: 40, sizeMin: 0.35, sizeMax: 0.9, seed: 1305, minRoadDist: 6 },
+  ],
+  grocery: [
+    // groceryFilter: tuft cách spoke ≥5m, cách kho báu (142.1,167.5) ≥3m,
+    // cách mỗi item sẵn có/pack ≥ nửa footprint + 0.3m (height-mode: 0.8m)
+    // theo REPORT §4 (bản chặt hơn +0.1m so với +0.2m cho pack prop nhỏ).
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: 133, cz: 187, r: 15, count: 36, sizeMin: 0.35, sizeMax: 0.9, seed: 1401, filter: 'grocery' },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: 102, cz: 128, r: 6, count: 20, sizeMin: 0.35, sizeMax: 0.9, seed: 1402, filter: 'grocery' },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: 118, cz: 110, r: 4, count: 14, sizeMin: 0.35, sizeMax: 0.9, seed: 1403, filter: 'grocery' },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: 210, cz: 164, r: 10, count: 20, sizeMin: 0.35, sizeMax: 0.9, seed: 1404, filter: 'grocery' },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: 230, cz: 248, r: 8, count: 18, sizeMin: 0.35, sizeMax: 0.9, seed: 1405, filter: 'grocery' },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: 150, cz: 236, r: 8, count: 18, sizeMin: 0.35, sizeMax: 0.9, seed: 1406, filter: 'grocery' },
+  ],
+  ruins: [
+    // Pack không ghi cỡ tuft; dùng 0.5–0.8 height như dune-grass-tuft ở
+    // boardwalk (spec duy nhất ghi cỡ cho slug này trong 13 pack).
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: -8, cz: -456, r: 5, count: 8, sizeMin: 0.5, sizeMax: 0.8, seed: 1501 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: 8, cz: -456, r: 5, count: 8, sizeMin: 0.5, sizeMax: 0.8, seed: 1502 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: -86, cz: -490, r: 8, count: 12, sizeMin: 0.5, sizeMax: 0.8, seed: 1503 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: -30, cz: -505, r: 10, count: 8, sizeMin: 0.5, sizeMax: 0.8, seed: 1504 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: 62, cz: -512, r: 10, count: 10, sizeMin: 0.5, sizeMax: 0.8, seed: 1505 },
+  ],
+  boardwalk: [
+    // count = round(density × π × r²) (REPORT: 30/30/30/38/38/30 = 196).
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: 60, cz: 448, r: 8, count: 30, sizeMin: 0.5, sizeMax: 0.8, seed: 1601 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: 120, cz: 448, r: 8, count: 30, sizeMin: 0.5, sizeMax: 0.8, seed: 1602 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: 180, cz: 448, r: 8, count: 30, sizeMin: 0.5, sizeMax: 0.8, seed: 1603 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: 100, cz: 478, r: 10, count: 38, sizeMin: 0.5, sizeMax: 0.8, seed: 1604 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: 200, cz: 478, r: 10, count: 38, sizeMin: 0.5, sizeMax: 0.8, seed: 1605 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: 30, cz: 468, r: 8, count: 30, sizeMin: 0.5, sizeMax: 0.8, seed: 1606 },
+  ],
+  railway: [
+    // count = round(density × π × r² / 2.5) (REPORT §3): 9×4 + 24 + 14 + 6 + 3×10 = 110.
+    // grass/dune tuft = height (farm precedent); bush-round-01 = footprint.
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -470.9, cz: 201.0, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1701 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -444.7, cz: 233.8, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1702 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -418.0, cz: 267.0, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1703 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -391.3, cz: 300.5, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1704 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -461.1, cz: 194.1, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1705 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -434.8, cz: 226.9, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1706 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -408.5, cz: 259.6, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1707 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -381.9, cz: 293.1, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1708 },
+    { slug: 'grass-tuft', mode: 'height', shape: 'disc', cx: -361.5, cz: 318.6, r: 2.5, count: 4, sizeMin: 0.5, sizeMax: 1.1, seed: 1709 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: -488, cz: 250, r: 8, count: 24, sizeMin: 0.5, sizeMax: 1.1, seed: 1710 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: -368, cz: 344, r: 6, count: 14, sizeMin: 0.5, sizeMax: 1.1, seed: 1711 },
+    { slug: 'dune-grass-tuft', mode: 'height', shape: 'disc', cx: -492, cz: 200, r: 3, count: 6, sizeMin: 0.5, sizeMax: 1.1, seed: 1712 },
+    { slug: 'bush-round-01', mode: 'footprint', shape: 'disc', cx: -485, cz: 270, r: 4, count: 10, sizeMin: 0.5, sizeMax: 1.1, seed: 1713 },
+    { slug: 'bush-round-01', mode: 'footprint', shape: 'disc', cx: -360, cz: 345, r: 4, count: 10, sizeMin: 0.5, sizeMax: 1.1, seed: 1714 },
+    { slug: 'bush-round-01', mode: 'footprint', shape: 'disc', cx: -495, cz: 210, r: 4, count: 10, sizeMin: 0.5, sizeMax: 1.1, seed: 1715 },
+  ],
+  dungeon: [
+    // pieceScale 2 cố định, footprint, collider 0 (instanced, không collider).
+    { slug: 'rubble-scatter', mode: 'footprint', shape: 'disc', cx: 285, cz: -429, r: 4, count: 6, sizeMin: 2, sizeMax: 2, seed: 1801 },
+    { slug: 'heather-shrub', mode: 'footprint', shape: 'disc', cx: 330, cz: -430, r: 5, count: 5, sizeMin: 2, sizeMax: 2, seed: 1802 },
+    { slug: 'overgrown-weeds', mode: 'footprint', shape: 'disc', cx: 370, cz: -429, r: 4, count: 3, sizeMin: 2, sizeMax: 2, seed: 1803 },
+    { slug: 'rubble-scatter', mode: 'footprint', shape: 'disc', cx: 360, cz: -413, r: 3, count: 4, sizeMin: 2, sizeMax: 2, seed: 1804 },
+    { slug: 'overgrown-weeds', mode: 'footprint', shape: 'disc', cx: 395, cz: -414, r: 3, count: 2, sizeMin: 2, sizeMax: 2, seed: 1805 },
+  ],
+};
+// Bản sao module-scope của scatterInstanced trong buildWorld (farm giữ
+// nguyên hàm cục bộ của nó — không đụng code farm đang chạy; hàm này chỉ
+// phục vụ DISTRICT_SCATTER). InstancedMesh/sub-mesh, castShadow false.
+function scatterGroup(master, list, mode) {
+  if (!master || !list.length) return null;
+  const template = place(master, { slug: 'scatter-template', x: 0, z: 0, rotY: 0, size: 1, mode });
+  if (!template) return null;
+  template.updateMatrixWorld(true);
+  const group = new THREE.Group();
+  const q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), tmp = new THREE.Matrix4();
+  template.traverse((o) => {
+    if (!o.isMesh) return;
+    const inst = new THREE.InstancedMesh(o.geometry, o.material, list.length);
+    list.forEach((it, i) => {
+      q.setFromAxisAngle(up, it.rotY || 0);
+      pos.set(it.x, 0, it.z);
+      sc.setScalar(it.size);
+      tmp.compose(pos, q, sc).multiply(o.matrixWorld);
+      inst.setMatrixAt(i, tmp);
+    });
+    inst.instanceMatrix.needsUpdate = true;
+    inst.castShadow = false;
+    inst.receiveShadow = true;
+    group.add(inst);
+  });
+  return group;
+}
+function segDist(x, z, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  let t = len2 ? ((x - ax) * dx + (z - az) * dz) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+}
+function seededScatter(spec, filter) {
+  let seed = spec.seed || 1;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const list = [];
+  let guard = 0;
+  while (list.length < spec.count && guard++ < spec.count * 60 + 100) {
+    let x, z;
+    if (spec.shape === 'ring') {
+      const a = rnd() * Math.PI * 2;
+      const r = Math.sqrt(spec.rMin * spec.rMin + rnd() * (spec.rMax * spec.rMax - spec.rMin * spec.rMin));
+      x = spec.cx + Math.cos(a) * r; z = spec.cz + Math.sin(a) * r;
+    } else if (spec.shape === 'rect') {
+      x = spec.xMin + rnd() * (spec.xMax - spec.xMin);
+      z = spec.zMin + rnd() * (spec.zMax - spec.zMin);
+    } else {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * spec.r;
+      x = spec.cx + Math.cos(a) * r; z = spec.cz + Math.sin(a) * r;
+    }
+    if (filter && !filter(x, z)) continue;
+    list.push({ x, z, rotY: rnd() * Math.PI * 2, size: spec.sizeMin + rnd() * (spec.sizeMax - spec.sizeMin) });
+  }
+  return list;
+}
+
 export async function buildWorld(scene, loader) {
   const state = {
     colliders: [], animals: [], lanternLights: [], campfireLight: null,
@@ -1019,7 +1242,14 @@ export async function buildWorld(scene, loader) {
         ring.receiveShadow = true;
         scene.add(ring);
       }
-      state.districts[id] = { meta: d, items: d.items.filter((i) => !i.core), group: null, status: 'idle' };
+      // BEAUTY V13: hide theo bảng (slug + tọa độ số, tolerance 0.01) —
+      // zones.json giữ nguyên item gốc; chỉ filter lúc dựng district.
+      const hideList = BEAUTY_V13_HIDE[id] || [];
+      const kept = d.items.filter((i) => !i.core);
+      const items = kept.filter((i) => !hideList.some((h) => h.slug === i.slug
+        && Math.abs((i.x || 0) - h.x) <= 0.01 && Math.abs((i.z || 0) - h.z) <= 0.01));
+      if (items.length !== kept.length) console.log(`[beauty-v13] hide ${id}: ${kept.length - items.length} item`);
+      state.districts[id] = { meta: d, items, group: null, status: 'idle' };
     }
   }
   buildMegaRoads(scene);
@@ -1047,6 +1277,9 @@ export async function buildWorld(scene, loader) {
     'grass-tuft', 'bench-01', 'harvest-lantern', 'barrel', 'crate-01', 'flatbed-wagon',
     'cattail-reed-clump', 'reed-marsh-tile',
     'doric-column', // cổng finale phase 2a (chỉ cột — xem ghi chú dưới)
+    // BEAUTY V13 (farm pack REPORT §5.3): 6 slug mới của pack farm, pin
+    // cùng farm (farm luôn resident nên pin = hành vi farm hiện tại).
+    'hedgerow-run', 'hay-bale-square', 'village-well', 'swing-set', 'wheat-cluster', 'papyrus-reed',
   ]);
   const masters = {};
   await loadMasters(loader, slugsNeeded, masters); // STAGE-2 perf MINOR-3: đợt 12, không flood
@@ -1065,6 +1298,39 @@ export async function buildWorld(scene, loader) {
     return g;
   };
   PLACEMENTS.forEach((c) => addTo(farm, c, state.colliders));
+  // BEAUTY V13 (farm pack REPORT §5.1): 21 prop, collider của pack là
+  // CHUẨN — đi qua addTo (collider tay) chứ KHÔNG qua colliderFor
+  // (well 0.9, swing 1.2, cypress 0.6, flowering 0.8, hay 0.8 đều lệch
+  // luật chung và pack đã lý giải). Điểm chật cố ý giữ nguyên: pond
+  // bench + dock reeds cách mép spoke strip 0.62m, orchard crates cách
+  // fence nam 0.6m. Dock reeds (62,54) giữ theo mặc định (pack cho bỏ
+  // nếu vướng, nhưng hiện không vướng gì).
+  {
+    const FARM_BEAUTY_V13 = [
+      { slug: 'birch-tree', x: -40, z: -14, rotY: 0, size: 7, mode: 'height', collider: 0.7 },
+      { slug: 'cypress-tree', x: -38, z: -32, rotY: 0, size: 7.5, mode: 'height', collider: 0.6 },
+      { slug: 'apple-tree', x: 30, z: -32, rotY: 0, size: 5, mode: 'height', collider: 0.7 },
+      { slug: 'flowering-tree', x: -10, z: -32, rotY: 0, size: 5, mode: 'height', collider: 0.8 },
+      { slug: 'hedgerow-run', x: -66, z: -80, rotY: 1.5708, size: 4, mode: 'footprint', collider: 1.2 },
+      { slug: 'hedgerow-run', x: -58, z: -80, rotY: 1.5708, size: 4, mode: 'footprint', collider: 1.2 },
+      { slug: 'hedgerow-run', x: -50, z: -80, rotY: 1.5708, size: 4, mode: 'footprint', collider: 1.2 },
+      { slug: 'hedgerow-run', x: -42, z: -80, rotY: 1.5708, size: 4, mode: 'footprint', collider: 1.2 },
+      { slug: 'hay-bale-square', x: 30, z: -96, rotY: 0, size: 3.2, mode: 'footprint', collider: 0.8 },
+      { slug: 'hay-bale-square', x: 50, z: -96, rotY: 0, size: 3.2, mode: 'footprint', collider: 0.8 },
+      { slug: 'bench-01', x: 56, z: 50, rotY: -2.2, size: 1.8, mode: 'footprint', collider: 0.9 },
+      { slug: 'village-well', x: -55, z: 33, rotY: 0, size: 2.0, mode: 'footprint', collider: 0.9 },
+      { slug: 'flower-bed', x: -60, z: 34, rotY: 0, size: 3, mode: 'footprint', collider: 0 },
+      { slug: 'flower-bed', x: -57, z: 29, rotY: 0, size: 3, mode: 'footprint', collider: 0 },
+      { slug: 'swing-set', x: -46, z: 50, rotY: 0.6, size: 4, mode: 'footprint', collider: 1.2 },
+      { slug: 'apple-tree', x: 40, z: 64, rotY: 0, size: 5, mode: 'height', collider: 0.7 },
+      { slug: 'flower-bed', x: 34, z: 52, rotY: 0, size: 3, mode: 'footprint', collider: 0 },
+      { slug: 'crate-01', x: 2, z: 50.5, rotY: 0, size: 0.9, mode: 'footprint', collider: 0.6 },
+      { slug: 'barrel', x: 4, z: 50.5, rotY: 0, size: 1.0, mode: 'height', collider: 0.6 },
+      { slug: 'hay-bale', x: -15, z: 14, rotY: 0, size: 1.6, mode: 'footprint', collider: 0.8 },
+      { slug: 'flower-bed', x: -42, z: 13, rotY: 0, size: 3, mode: 'footprint', collider: 0 },
+    ];
+    FARM_BEAUTY_V13.forEach((c) => addTo(farm, c, state.colliders));
+  }
   roadPlacements().forEach((c) => addTo(farm, c, null));
   fencePlacements().forEach((c) => addTo(farm, c, state.colliders));
 
@@ -1276,6 +1542,35 @@ export async function buildWorld(scene, loader) {
   const pebbleGroup = scatterInstanced(masters['boulder'], pebbleList, 'footprint');
   if (pebbleGroup) { farm.add(pebbleGroup); console.log(`[beauty] pebbles instanced: ${pebbleList.length}`); }
 
+  // BEAUTY V13 (farm pack REPORT §5.2): 8 cụm instanced qua scatterInstanced
+  // cục bộ (seed riêng để vị trí ổn định, không phụ thuộc rnd farm phía
+  // trên). grass-tuft mode 'height'; wheat/reeds mode 'footprint'; count
+  // = density của pack (50/45/30/100/60/26/20/14 = 345).
+  {
+    let bseed = 987654321;
+    const brnd = () => { bseed = (bseed * 16807) % 2147483647; return bseed / 2147483647; };
+    const bpatch = (slug, cx, cz, r, n, sMin, sMax, mode) => {
+      const list = [];
+      for (let i = 0; i < n; i++) {
+        const a = brnd() * Math.PI * 2, rr = Math.sqrt(brnd()) * r;
+        list.push({ x: cx + Math.cos(a) * rr, z: cz + Math.sin(a) * rr, rotY: brnd() * Math.PI * 2, size: sMin + brnd() * (sMax - sMin) });
+      }
+      const g = scatterInstanced(masters[slug], list, mode);
+      if (g) farm.add(g);
+      return list.length;
+    };
+    let btotal = 0;
+    btotal += bpatch('grass-tuft', -28, -28, 6, 50, 0.35, 0.9, 'height');
+    btotal += bpatch('grass-tuft', 18, -28, 6, 45, 0.35, 0.9, 'height');
+    btotal += bpatch('grass-tuft', -24, -20, 5, 30, 0.35, 0.9, 'height');
+    btotal += bpatch('wheat-cluster', 13, -93, 7, 100, 0.9, 1.3, 'footprint');
+    btotal += bpatch('wheat-cluster', 34, -94, 5, 60, 0.9, 1.3, 'footprint');
+    btotal += bpatch('cattail-reed-clump', 58, 40, 4, 26, 0.8, 1.2, 'footprint');
+    btotal += bpatch('papyrus-reed', 74, 36, 3.5, 20, 0.8, 1.2, 'footprint');
+    btotal += bpatch('cattail-reed-clump', 62, 54, 2.5, 14, 0.8, 1.2, 'footprint');
+    console.log(`[beauty-v13] farm clusters instanced: ${btotal}`);
+  }
+
   for (const def of ANIMAL_DEFS) {
     const g = place(masters[def.slug], def);
     if (!g) continue;
@@ -1294,6 +1589,28 @@ export async function buildWorld(scene, loader) {
   };
   state.lanternLights.push(mkLight(-60, 1.7, -6, 0xffb45c, 11));
   state.lanternLights.push(mkLight(43.2, 1.2, 63.5, 0xffa64d, 9));
+  // BEAUTY V13 — đèn lồng ramp theo lampGlow trong state.update (không
+  // thêm code update mới; đèn là global như đèn farm, tầm sáng giới hạn
+  // bởi dist nên khu xa không bị ảnh hưởng thấy được):
+  //  - arctic REPORT §5 P2 (bắt buộc, tọa độ/y/màu/dist đúng spec):
+  //    camp ấm (-424,1.5,-462,12), terrace lạnh (-335,1.5,-478,10).
+  //    Aurora dome KHÔNG exempt khỏi sky filter (REPORT §5 P1 DROPPED).
+  //  - boardwalk REPORT §4.5 (tùy chọn, pattern khớp sạch nên làm):
+  //    4 vị trí harvest-lantern của pack, y 1.5, dist 10.
+  //  - city REPORT §5.3 (6 đèn 0xffb45c dist 14) ĐÃ nối theo FIX-1
+  //    (review APPROVE-WITH-FIXES), cùng mảng lanternLights, ramp lampGlow sẵn có.
+  state.lanternLights.push(mkLight(-424, 1.5, -462, 0xffb45c, 12));
+  state.lanternLights.push(mkLight(-335, 1.5, -478, 0x9fd8ff, 10));
+  state.lanternLights.push(mkLight(70, 1.5, 455.5, 0xffb45c, 10));
+  state.lanternLights.push(mkLight(130, 1.5, 455.5, 0xffb45c, 10));
+  state.lanternLights.push(mkLight(190, 1.5, 455.5, 0xffb45c, 10));
+  state.lanternLights.push(mkLight(250, 1.5, 455.5, 0xffb45c, 10));
+  state.lanternLights.push(mkLight(490, 2.5, 112, 0xffb45c, 14));
+  state.lanternLights.push(mkLight(488, 2.5, 68, 0xffb45c, 14));
+  state.lanternLights.push(mkLight(518, 2.5, 0, 0xffb45c, 14));
+  state.lanternLights.push(mkLight(518, 2.5, 60, 0xffb45c, 14));
+  state.lanternLights.push(mkLight(460, 2.5, 90, 0xffb45c, 14));
+  state.lanternLights.push(mkLight(482, 2.5, 105, 0xffb45c, 14));
   state.campfireLight = mkLight(44, 0.9, 62, 0xff7a2a, 13);
 
   const emberGeo = new THREE.BufferGeometry();
@@ -1457,9 +1774,14 @@ export async function buildWorld(scene, loader) {
         'stabbur-storehouse': 'stabbur-storehouse-sm',
         'smithy-forge': 'smithy-forge-sm',
       };
-      const slugs = [...new Set(D.items.flatMap((i) => [i.slug, MODEL_REMAP[i.slug]].filter(Boolean)))];
+      // BEAUTY V13: slug của scatter cũng phải nạp cùng khu (để unload
+      // dispose đúng — scatter slug độc quyền của khu sẽ evict như item).
+      const scatterSpecs = DISTRICT_SCATTER[id] || [];
+      const slugs = [...new Set([...D.items.flatMap((i) => [i.slug, MODEL_REMAP[i.slug]].filter(Boolean)),
+        ...scatterSpecs.map((s) => s.slug)])];
       D.slugs = slugs; // STAGE-1 MAJOR-3: để unload biết khu này dùng slug nào
       D.cloudMats = []; // STAGE-1 V-1: vật liệu mây GLB của khu (dim theo đêm)
+      D.lampMats = []; // BEAUTY V13: vật liệu đèn paris (emissive theo đêm, xem dưới)
       await loadMasters(loader, slugs, state.masters); // STAGE-2 perf MINOR-3: đợt 12
       for (const it of D.items) {
         // BEAUTY PASS — bầu trời là việc của gradient + fog toàn cảnh, KHÔNG
@@ -1518,7 +1840,28 @@ export async function buildWorld(scene, loader) {
           if (bb.min.y < 55) g.position.y += 55 - bb.min.y;
         }
         D.group.add(g);
-        const cr = colliderFor(src);
+        // BEAUTY V13 (paris REPORT §6.3): đèn đường paris phát sáng ban đêm
+        // theo pattern D.cloudMats — clone vật liệu riêng từng mesh (GLB
+        // này không có texture nên clone an toàn khi unload dispose),
+        // emissive 0xffb45c, intensity chạy theo nightness trong update
+        // (ngày/hoàng hôn = 0 = tắt). Chỉ paris: đèn grocery dùng chung
+        // master nhưng không clone nên không bị lây sáng.
+        if (id === 'paris' && src.slug === 'deco-street-lamp') {
+          g.traverse((o) => {
+            if (!o.isMesh) return;
+            o.material = o.material.clone();
+            o.material.emissive = new THREE.Color(0xffb45c);
+            o.material.emissiveIntensity = 0;
+            D.lampMats.push(o.material);
+          });
+        }
+        // BEAUTY V13: item `collider` (pack) là SÀN trên colliderFor, không
+        // bao giờ giảm (pack ghi thấp hơn code thì code thắng: vd
+        // fire-brazier pack 0.6 → code 0.7; pack ghi cao hơn thì pack
+        // thắng: campfire 1.0, log-pile 1.0, mossy/sandstone-boulder 0.8
+        // — 2 slug sau về 0 qua colliderFor do 'moss'/'sand' trong
+        // NO_COLLIDE). Item cũ không có field này nên hành vi cũ giữ nguyên.
+        const cr = Math.max(colliderFor(src), typeof src.collider === 'number' ? src.collider : 0);
         if (cr > 0) {
           // STAGE-1 M4: nhà khu dùng OBB từ GLB master thay vòng tròn
           // size*0.38 (size 13: vòng 4.94, góc footprint tới ~9.19m — lẹm
@@ -1530,6 +1873,34 @@ export async function buildWorld(scene, loader) {
           } else {
             D.colliderList.push({ x: it.x, z: it.z, r: cr, district: id, hard: colliderHard(src) });
           }
+        }
+      }
+      // BEAUTY V13: collider bổ sung (boardwalk: chỉ tháp — cọ đã 0.7).
+      for (const c of DISTRICT_EXTRA_COLLIDERS[id] || []) {
+        D.colliderList.push({ x: c.x, z: c.z, r: c.r, district: id, hard: false });
+      }
+      // BEAUTY V13: scatter instanced theo khu (collider 0, cùng vòng đời
+      // D.group). Filter: forest = distToRoad ≥ minRoadDist; grocery =
+      // spoke/treasure/item-clearance theo REPORT §4; còn lại = không lọc.
+      for (const spec of scatterSpecs) {
+        let filter = null;
+        if (spec.minRoadDist) filter = (x, z) => distToRoad(x, z) >= spec.minRoadDist;
+        if (spec.filter === 'grocery') {
+          filter = (x, z) => {
+            if (segDist(x, z, 0, 0, 180, 190) < 5) return false;
+            if (Math.hypot(x - 142.1, z - 167.5) < 3) return false;
+            for (const it of D.items) {
+              const need = it.mode === 'height' ? 0.8 : (it.size || 0) / 2 + 0.3;
+              if (Math.hypot(x - (it.x || 0), z - (it.z || 0)) < need) return false;
+            }
+            return true;
+          };
+        }
+        const list = spec.shape === 'list' ? spec.list : seededScatter(spec, filter);
+        const sg = scatterGroup(state.masters[spec.slug], list, spec.mode);
+        if (sg) {
+          D.group.add(sg);
+          console.log(`[beauty-v13] scatter ${id} ${spec.slug}: ${list.length} instance`);
         }
       }
       console.log(`[stream] Đã dựng khu ${id} (${D.items.length} model)`);
@@ -1579,6 +1950,9 @@ export async function buildWorld(scene, loader) {
     for (const s of stillUsed) keepSlugAssets(s);
     D.group.traverse((o) => {
       if (!o.isMesh) return;
+      // BEAUTY V13: InstancedMesh scatter — dispose riêng buffer instance
+      // (không đụng geometry/material chia sẻ với master, 2 dòng dưới lo).
+      if (o.isInstancedMesh) o.dispose();
       if (o.geometry && !keptAssets.has(o.geometry)) o.geometry.dispose();
       const list = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of list) {
@@ -1594,7 +1968,7 @@ export async function buildWorld(scene, loader) {
         delete state.masters[s];
       }
     }
-    D.group = null; D.colliderList = []; D.cloudMats = [];
+    D.group = null; D.colliderList = []; D.cloudMats = []; D.lampMats = [];
     console.log(`[stream] Đã gỡ khu ${id} khỏi scene + giải phóng master độc quyền`);
   }
   state.districtNameAt = (x, z) => {
@@ -1641,6 +2015,11 @@ export async function buildWorld(scene, loader) {
         _cloudCol2.copy(_cloudCol).multiplyScalar((m.userData.shade || 1) * nightExtra);
         m.color.copy(_cloudCol2);
       }
+    }
+    // BEAUTY V13: đèn paris — emissive theo nightness, ngày/hoàng hôn = 0.
+    for (const [id, D] of Object.entries(state.districts)) {
+      if (D.status !== 'loaded' || !D.lampMats) continue;
+      for (const m of D.lampMats) m.emissiveIntensity = nightness || 0;
     }
     const glow = Math.max(sunset, nightness || 0);
     // streaming theo vị trí người chơi/xe
