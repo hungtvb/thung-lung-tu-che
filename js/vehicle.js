@@ -56,7 +56,7 @@ export class Vehicle {
     this.speed = 0;
     this.heading = 0;
     // PHYSICS (plan duyet 11:08): trang thai cam giac lai — khong phai luat choi.
-    this.velAngle = 0;    // huong van toc that (leche huong than xe khi truot)
+    this.velAngle = 0;    // huong co so cua van toc: displacement = velAngle * speed (speed mang dau) — velAngle KHONG cong PI khi lui, xem block motionHeading.
     this.slipAngle = 0;   // goc truot = velAngle - huong chuyen dong (do duoc o test)
     this.steerSm = 0;     // goc lai lam muot (main doc de nghieng nhan vat ngoi)
     this.rollSm = 0;      // nghieng than lam muot
@@ -365,7 +365,12 @@ export class Vehicle {
     // than xe voi toc do hoi phu thuoc do bam: co = bam (8/s), cat = it (4/s),
     // tuyet = nhieu (2.2/s). Than xe lech huong van toc 1 goc nho roi tu hoi
     // lai, khong bao gio mat kiem soat. Dung yen thi snap ve (khong truot ao).
-    const motionHeading = this.speed >= 0 ? this.heading : this.heading + Math.PI;
+    // FIX LUI v14: motionHeading KHONG cong PI khi lui. Ban cu: velAngle duoi
+    // theo heading + PI roi nhan voi speed am = dao dau 2 lan -> lui thanh tien
+    // (S -> phanh -> dung -> chay tiep ve truoc 4 m/s). Nay velAngle duoi theo
+    // heading, displacement = velAngle * speed (speed mang dau) -> lui dung
+    // huong nguoc heading. Tien khong doi (motionHeading = heading ca 2 ban).
+    const motionHeading = this.heading;
     if (spAbs < 0.3) {
       this.velAngle = motionHeading;
       this.slipAngle = 0;
